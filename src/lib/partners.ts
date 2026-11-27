@@ -2,25 +2,27 @@
 // the PokeAPI project's public repos (see Pokémon resources in the README). Nothing is bundled.
 // Add a partner line by adding an entry: [dex number, name] for each stage.
 
-const RAW = "https://raw.githubusercontent.com/PokeAPI";
+// Sprites are served through this app's own /sprites/ address, which fetches them from the
+// PokeAPI sprites repository and lets the browser keep them (see lib/sprites.ts).
+const SPRITES = "/sprites";
 
 export const sprite = {
   /** Animated front sprite (Black/White style). Covers dex numbers 1–649. */
   pokemon: (dex: number, shiny = false) =>
-    `${RAW}/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/${shiny ? "shiny/" : ""}${dex}.gif`,
+    `${SPRITES}/pokemon/versions/generation-v/black-white/animated/${shiny ? "shiny/" : ""}${dex}.gif`,
   /** The same sprite seen from behind, for your side of a battle. */
   back: (dex: number) =>
-    `${RAW}/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/back/${dex}.gif`,
+    `${SPRITES}/pokemon/versions/generation-v/black-white/animated/back/${dex}.gif`,
   /** Small static sprite, for pickers. */
-  still: (dex: number) => `${RAW}/sprites/master/sprites/pokemon/${dex}.png`,
+  still: (dex: number) => `${SPRITES}/pokemon/${dex}.png`,
   /** Kanto gym badges, 1–8. */
-  badge: (n: number) => `${RAW}/sprites/master/sprites/badges/${n}.png`,
-  item: (name: string) => `${RAW}/sprites/master/sprites/items/${name}.png`,
+  badge: (n: number) => `${SPRITES}/badges/${n}.png`,
+  item: (name: string) => `${SPRITES}/items/${name}.png`,
   /** Small menu icon of a Pokémon, as seen in the party screen. */
-  icon: (dex: number) => `${RAW}/sprites/master/sprites/pokemon/versions/generation-vii/icons/${dex}.png`,
+  icon: (dex: number) => `${SPRITES}/pokemon/versions/generation-vii/icons/${dex}.png`,
   /** Trainer sprites are hosted by Pokémon Showdown. */
   trainer: (id: string) => `https://play.pokemonshowdown.com/sprites/trainers/${id}.png`,
-  cry: (dex: number) => `${RAW}/cries/main/cries/pokemon/latest/${dex}.ogg`,
+  cry: (dex: number) => `https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/latest/${dex}.ogg`,
 };
 
 type Stage = { dex: number; name: string };

@@ -310,6 +310,11 @@ Nothing Pokémon-owned is stored in this repo. Images and cries load at runtime
 from the PokeAPI project's public GitHub repos; the URL builders are in
 [`src/lib/partners.ts`](src/lib/partners.ts).
 
+Sprites from PokeAPI/sprites are passed on by the app's own `/sprites/…` address
+([`src/app/sprites`](src/app/sprites)), which fetches each from GitHub and marks it as
+never changing. GitHub lets a browser keep a file for five minutes only; this way each
+sprite is fetched once. The route serves image paths inside that repository and nothing else.
+
 | What | Source | Used for |
 | --- | --- | --- |
 | Animated sprites | [PokeAPI/sprites](https://github.com/PokeAPI/sprites) `pokemon/versions/generation-v/black-white/animated/{dex}.gif` (and `animated/shiny/`) | partner on Home, Log and Quests |
