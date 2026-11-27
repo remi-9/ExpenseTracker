@@ -59,6 +59,57 @@ export function accountHealth(balances: Balance[], monthEntries: Movement[]): Ac
   });
 }
 
+// ---- Saved and free to spend --------------------------------------------------------
+
+type SavingMove = Movement & { taken_out?: boolean };
+
+/**
+ * What is set aside in each account: every savings entry kept there, in any month,
+ * less what was taken back out. Savings moved to another account are saved in that one.
+ */
+export function savedByAccount(entries: SavingMove[]): Map<string, number> {
+  const centavos = new Map<string, number>();
+  for (const e of entries) {
+    if (e.category.kind !== "saving") continue;
+    const id = e.taken_out ? e.account_id : (e.to_account_id ?? e.account_id);
+    if (id) centavos.set(id, (centavos.get(id) ?? 0) + Math.round(e.amount * 100) * (e.taken_out ? -1 : 1));
+  }
+  return new Map([...centavos].map(([id, c]) => [id, c / 100]));
+}
+
+export type Split = {
+  /** Everything in the account: its balance. */
+  holds: number;
+  /** The part set aside. */
+  saved: number;
+  /** The part that can be spent. Below zero only when the account itself is. */
+  free: number;
+  /** How far the balance has fallen below what was saved: savings that were spent. */
+  dipped: number;
+};
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** A balance as saved money and money free to spend. A savings account is saved in full. */
+export function splitBalance(balance: number, saved: number, isSavings = false): Split {
+  if (isSavings) return { holds: balance, saved: Math.max(0, balance), free: Math.min(0, balance), dipped: 0 };
+  const kept = Math.max(0, saved);
+  const dipped = round2(Math.max(0, kept - Math.max(0, balance)));
+  return { holds: balance, saved: kept, free: dipped > 0 ? Math.min(0, balance) : round2(balance - kept), dipped };
+}
+
+export type AccountSplit = Balance & Split;
+
+/** Each account's balance, split by what is saved in it. */
+export const accountSplits = (balances: Balance[], saved: Map<string, number>): AccountSplit[] =>
+  balances.map((b) => ({ ...b, ...splitBalance(b.balance, saved.get(b.account.id) ?? 0, b.account.is_savings) }));
+
+/** Every account together: each part added up. */
+export const totalSplit = (splits: Split[]): Split => {
+  const sum = (key: keyof Split) => round2(splits.reduce((total, s) => total + s[key], 0));
+  return { holds: sum("holds"), saved: sum("saved"), free: sum("free"), dipped: sum("dipped") };
+};
+
 // ---- One account's month --------------------------------------------------------------
 
 type DatedMovement = Movement & { occurred_on: string };

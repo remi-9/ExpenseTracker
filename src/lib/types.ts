@@ -23,6 +23,8 @@ export type Account = {
   opening_balance: number;
   sort_order: number;
   archived_at: string | null;
+  /** A savings account: everything it holds counts as saved, and none of it as free to spend. */
+  is_savings?: boolean;
 };
 
 export type Transaction = {
@@ -35,6 +37,8 @@ export type Transaction = {
   account_id: string | null;
   /** Savings only: the account the money was moved to. Null means it stayed where it was. */
   to_account_id: string | null;
+  /** Savings only: money taken back out of savings, in the account it is logged on. */
+  taken_out?: boolean;
   /** The bill this entry pays, if any. */
   bill_id: string | null;
   category: Pick<Category, "name" | "kind" | "icon">;

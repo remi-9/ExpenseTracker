@@ -4,6 +4,7 @@ import {
   accountDeltas,
   accountHealth,
   accountMonth,
+  accountSplits,
   amuletEarned,
   balanceGap,
   balanceOn,
@@ -14,6 +15,9 @@ import {
   gapCategory,
   leftAfterBills,
   netByAccount,
+  savedByAccount,
+  splitBalance,
+  totalSplit,
 } from "./money";
 import type { Account, Bill, Kind } from "./types";
 
@@ -399,5 +403,73 @@ describe("dailyBalances", () => {
   test("keeps centavos exact", () => {
     const { days } = dailyBalances(0.3, [{ occurred_on: "2026-11-01", delta: 0.1 }, { occurred_on: "2026-11-01", delta: 0.2 }], "2026-11", "2026-11-01");
     expect(days[0].balance).toBe(0.3);
+  });
+});
+
+describe("saved and free to spend", () => {
+  const takeOut = (amount: number, account_id: string) => ({ ...entry("saving", amount, account_id), taken_out: true });
+
+  test("savings that stay put are saved in the account they were logged on", () => {
+    const saved = savedByAccount([entry("saving", 300, "a"), entry("saving", 200, "a")]);
+    expect(saved.get("a")).toBe(500);
+  });
+
+  test("savings moved to another account are saved there, not where they came from", () => {
+    const saved = savedByAccount([entry("saving", 200, "a", "b")]);
+    expect(saved.get("b")).toBe(200);
+    expect(saved.get("a") ?? 0).toBe(0);
+  });
+
+  test("income and spending are never saved", () => {
+    const saved = savedByAccount([entry("income", 900, "a"), entry("expense", 100, "a")]);
+    expect(saved.size).toBe(0);
+  });
+
+  test("a take-out lowers what is saved in its account", () => {
+    const saved = savedByAccount([entry("saving", 500, "a"), takeOut(120, "a")]);
+    expect(saved.get("a")).toBe(380);
+  });
+
+  test("centavos add up exactly", () => {
+    const saved = savedByAccount([entry("saving", 0.1, "a"), entry("saving", 0.2, "a")]);
+    expect(saved.get("a")).toBe(0.3);
+  });
+
+  test("a balance splits into what is saved and what is free", () => {
+    expect(splitBalance(100_000, 30_000)).toEqual({ holds: 100_000, saved: 30_000, free: 70_000, dipped: 0 });
+  });
+
+  test("with nothing saved the whole balance is free", () => {
+    expect(splitBalance(4_000, 0)).toEqual({ holds: 4_000, saved: 0, free: 4_000, dipped: 0 });
+  });
+
+  test("a balance below what was saved has nothing free and shows how far it dipped in", () => {
+    expect(splitBalance(20_000, 30_000)).toEqual({ holds: 20_000, saved: 30_000, free: 0, dipped: 10_000 });
+  });
+
+  test("an overdrawn account stays below zero and all of its savings are dipped into", () => {
+    expect(splitBalance(-500, 2_000)).toEqual({ holds: -500, saved: 2_000, free: -500, dipped: 2_000 });
+  });
+
+  test("a card that is owed on, with nothing saved, is simply below zero", () => {
+    expect(splitBalance(-1_200, 0)).toEqual({ holds: -1_200, saved: 0, free: -1_200, dipped: 0 });
+  });
+
+  test("a savings account is saved in full, whatever its entries say", () => {
+    expect(splitBalance(50_000, 8_000, true)).toEqual({ holds: 50_000, saved: 50_000, free: 0, dipped: 0 });
+  });
+
+  test("each account is split by its own savings and its own switch", () => {
+    const balances = accountBalances([account("a", 100), account("s", 400, { is_savings: true })], new Map());
+    const splits = accountSplits(balances, new Map([["a", 30]]));
+    expect(splits.map((s) => [s.account.id, s.saved, s.free])).toEqual([
+      ["a", 30, 70],
+      ["s", 400, 0],
+    ]);
+  });
+
+  test("every account together adds up each part", () => {
+    const total = totalSplit([splitBalance(100, 30), splitBalance(20, 50), splitBalance(400, 0, true)]);
+    expect(total).toEqual({ holds: 520, saved: 480, free: 70, dipped: 30 });
   });
 });
