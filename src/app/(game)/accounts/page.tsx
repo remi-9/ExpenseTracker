@@ -207,6 +207,7 @@ export default async function AccountsPage({
             aside={
               <span>
                 {ACCOUNT_KIND_LABEL[picked.account.kind]}
+                {picked.account.is_savings ? " · Savings" : ""}
                 {picked.account.archived_at ? " · Archived" : ""}
               </span>
             }
@@ -357,6 +358,20 @@ export default async function AccountsPage({
                     </label>
                   ))}
                 </div>
+              </fieldset>
+              <fieldset className="sm:col-span-2">
+                <legend className="mb-1">What is it for?</legend>
+                <div className="flex flex-wrap">
+                  <label className="chip">
+                    <input type="radio" name="is_savings" value="0" defaultChecked={!editing?.is_savings} />
+                    Everyday money
+                  </label>
+                  <label className="chip">
+                    <input type="radio" name="is_savings" value="1" defaultChecked={!!editing?.is_savings} />
+                    Savings
+                  </label>
+                </div>
+                <p className="mt-1 text-muted">Everything in a savings account counts as saved, and none of it as free to spend.</p>
               </fieldset>
               <fieldset className="sm:col-span-2">
                 <legend className="mb-1">Guardian</legend>

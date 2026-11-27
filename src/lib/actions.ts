@@ -302,9 +302,15 @@ export async function saveAccount(form: FormData) {
   if (!Number.isFinite(opening)) fail(back, "The opening balance has to be a number.");
 
   const row = { name, kind, icon: text(form, "icon") || DEFAULT_ACCOUNT_ICON[kind], opening_balance: opening };
-  const { error } = id
-    ? await supabase.from("accounts").update(row).eq("id", id)
-    : await supabase.from("accounts").insert(row);
+  const is_savings = text(form, "is_savings") === "1";
+  const save = (values: typeof row & { is_savings?: boolean }) =>
+    id ? supabase.from("accounts").update(values).eq("id", id) : supabase.from("accounts").insert(values);
+  let { error } = await save({ ...row, is_savings });
+  // A database from before migration 0005 has no such column: everyday accounts still save.
+  if (error?.code === "PGRST204") {
+    if (is_savings) fail(back, "Savings accounts need the database update in supabase/migrations/0005_saved.sql.");
+    ({ error } = await save(row));
+  }
   if (error) fail(back, error.code === "23505" ? `"${name}" already exists.` : error.message);
   revalidatePath("/", "layout");
   redirect(id ? `/accounts?a=${id}` : "/accounts");
