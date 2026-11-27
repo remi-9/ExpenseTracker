@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { dayLabel, money, monthLabel, shiftMonth } from "@/lib/format";
+import type { Split } from "@/lib/money";
 import { sprite } from "@/lib/partners";
 import type { Transaction } from "@/lib/types";
 
@@ -156,5 +157,42 @@ export function EntryAmount({ entry: t }: { entry: Transaction }) {
       {t.category.kind === "income" ? "+" : "−"}
       {money(t.amount)}
     </span>
+  );
+}
+
+/**
+ * A balance as one bar in two colours: what is free to spend, then what is saved.
+ * Shows nothing when no part of the balance is saved.
+ */
+export function SplitBar({ split, savings }: { split: Split; savings?: boolean }) {
+  if (split.saved <= 0) return null;
+  const kept = split.saved - split.dipped;
+  const free = Math.max(0, split.free);
+  return (
+    <div className="stash">
+      <div className="stash-bar" role="img" aria-label={`${money(free)} free to spend, ${money(split.saved)} saved`}>
+        {free > 0 && <span className="stash-free" style={{ flexGrow: free }} />}
+        {kept > 0 && <span className="stash-saved" style={{ flexGrow: kept }} />}
+        {split.dipped > 0 && <span className="stash-dipped" style={{ flexGrow: split.dipped }} />}
+      </div>
+      <p className="stash-legend">
+        {savings ? (
+          <span className="legend" style={{ "--tone": "var(--c7)" } as CSSProperties}>
+            Savings account: all of it is saved
+          </span>
+        ) : (
+          <>
+            <span className="legend" style={{ "--tone": "var(--green)" } as CSSProperties}>
+              Free <strong>{money(free)}</strong>
+            </span>
+            <span className="legend" style={{ "--tone": "var(--c7)" } as CSSProperties}>
+              Saved <strong>{money(split.saved)}</strong>
+            </span>
+            <span className="text-muted">Holds {money(split.holds)}</span>
+          </>
+        )}
+      </p>
+      {split.dipped > 0 && <p className="text-red">Dipped into savings by {money(split.dipped)}</p>}
+    </div>
   );
 }

@@ -216,7 +216,7 @@ async function loadAccounts(): Promise<Account[]> {
   const rows = check(
     await supabase
       .from("accounts")
-      .select("id, name, kind, icon, opening_balance, sort_order, archived_at")
+      .select("*") // every column: `is_savings` is missing from a database older than migration 0005
       .order("sort_order")
       .order("created_at"),
   );
@@ -232,6 +232,32 @@ async function loadAccountNet(): Promise<Map<string, number>> {
   const supabase = await createClient();
   const rows = check(await supabase.from("account_totals").select("account_id, net"));
   return new Map(rows.map((r) => [r.account_id as string, Number(r.net)]));
+}
+
+/** A savings entry, as far as working out what is saved where needs it. */
+export type SavingEntry = Pick<Transaction, "amount" | "occurred_on" | "account_id" | "to_account_id" | "taken_out"> & { category: { kind: "saving" } };
+
+/** Every savings entry ever logged: what is saved in an account builds up across months. */
+async function loadSavings(): Promise<SavingEntry[]> {
+  if (!isSupabaseConfigured) {
+    return demoTransactions(await getDemoEdits()).filter((t) => t.category.kind === "saving") as SavingEntry[];
+  }
+  const supabase = await createClient();
+  const all: SavingEntry[] = [];
+  for (let from = 0; ; from += 1000) {
+    // Every column, so that this still reads a database from before `taken_out` existed.
+    const rows = check(
+      await supabase
+        .from("transactions")
+        .select("*, category:categories!inner(kind)")
+        .eq("category.kind", "saving")
+        .order("occurred_on")
+        .order("created_at")
+        .range(from, from + 999),
+    );
+    all.push(...(asEntries(rows) as unknown as SavingEntry[]));
+    if (rows.length < 1000) return all;
+  }
 }
 
 /** The latest transfers between accounts, newest first. */
@@ -495,6 +521,7 @@ export const getRecentCategories = cache(loadRecentCategories);
 export const getTossed = cache(loadTossed);
 export const getAccounts = cache(loadAccounts);
 export const getAccountNet = cache(loadAccountNet);
+export const getSavings = cache(loadSavings);
 export const getTransfers = cache(loadTransfers);
 export const getTransfersFrom = cache(loadTransfersFrom);
 export const getAllTransfers = cache(loadAllTransfers);

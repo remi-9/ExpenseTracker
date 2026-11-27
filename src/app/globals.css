@@ -2863,6 +2863,49 @@ dialog.popup::backdrop {
   font-weight: 400;
   line-height: 1.8;
 }
+/* A balance in two colours: free to spend, then saved. Savings that were spent are hatched. */
+.stash {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.stash-bar {
+  display: flex;
+  height: 20px;
+  background: var(--track);
+  border: 4px solid var(--ink);
+}
+.stash-bar > span {
+  flex-basis: 0;
+  min-width: 4px;
+  box-shadow: inset 0 -4px 0 0 color-mix(in srgb, #000 22%, transparent);
+}
+.stash-bar > span + span {
+  border-left: 4px solid var(--ink);
+}
+.stash-free {
+  background: var(--green);
+}
+.stash-saved {
+  background: var(--c7);
+}
+.stash-dipped {
+  background: repeating-linear-gradient(135deg, var(--red) 0 4px, transparent 4px 8px);
+}
+.stash-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1rem;
+  line-height: 1.3;
+}
+.stash-legend strong {
+  font-weight: 400;
+  color: var(--ink);
+}
+.stash-legend > .text-muted {
+  margin-left: auto;
+}
 .glance-graphs {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

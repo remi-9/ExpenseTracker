@@ -30,13 +30,26 @@ import {
   getPartnerId,
   getPokemonNames,
   getRecentCategories,
+  getSavings,
   getTrainerId,
   getTransactionsFrom,
   getTransfersFrom,
 } from "@/lib/data";
 import { money, monthLabel, parseMonth, shiftMonth, today } from "@/lib/format";
 import { getPlayer, getQuests, isShiny, payMonth, summarizeMonth, walletHp, type MonthSummary } from "@/lib/game";
-import { accountBalances, accountDeltas, accountMonth, billsFor, dailyBalances, daysIn, needsPaying, openingTotal } from "@/lib/money";
+import {
+  accountBalances,
+  accountDeltas,
+  accountMonth,
+  accountSplits,
+  billsFor,
+  dailyBalances,
+  daysIn,
+  needsPaying,
+  openingTotal,
+  savedByAccount,
+  totalSplit,
+} from "@/lib/money";
 import { MAX_DEX, partnerAt, sprite } from "@/lib/partners";
 import { startCategory } from "@/lib/picks";
 import type { Account, Category, Kind } from "@/lib/types";
@@ -84,7 +97,7 @@ export default async function Home({
   const params = await searchParams;
   const month = parseMonth(params.m);
   const first = `${month}-01`;
-  const [categories, totals, since, moves, partnerId, trainerId, caught, names, accounts, net, bills, payments, options, hints, recentCategories] = await Promise.all([
+  const [categories, totals, since, moves, partnerId, trainerId, caught, names, accounts, net, savings, bills, payments, options, hints, recentCategories] = await Promise.all([
     getCategories(),
     getMonthTotals(),
     // Everything from the first of the month onwards: a balance is worked back from what it is now.
@@ -96,6 +109,7 @@ export default async function Home({
     getPokemonNames(),
     getAccounts(),
     getAccountNet(),
+    getSavings(),
     getBills(),
     getBillPayments(month),
     getOptions(),
@@ -156,6 +170,17 @@ export default async function Home({
     : summarizeMonth(totals, "9999-12", opening).balance;
   const line = dailyBalances(holds, accountDeltas(account?.id ?? null, since, moves), month, today());
   const balance = line.days[line.days.length - 1]?.balance ?? holds;
+  // How that balance splits into saved and free to spend, as the month shown ended.
+  // Every account together adds each one up; money in no account at all is free.
+  const closing = accountBalances(accounts, net).map((b) => {
+    const days = dailyBalances(b.balance, accountDeltas(b.account.id, since, moves), month, today()).days;
+    return { account: b.account, balance: days[days.length - 1]?.balance ?? b.balance };
+  });
+  const splits = accountSplits(closing, savedByAccount(savings.filter((s) => s.occurred_on < monthEnd)));
+  const everything = totalSplit(splits);
+  const split = account
+    ? splits.find((s) => s.account.id === account.id)!
+    : { ...everything, holds: balance, free: Math.round((everything.free + balance - everything.holds) * 100) / 100 };
   const went = figures.went.flatMap(({ category_id, total }) => {
     const c = categories.find((c) => c.id === category_id);
     return c ? [{ id: c.id, name: c.name, icon: c.icon, total }] : [];
@@ -237,7 +262,8 @@ export default async function Home({
             tabs={tabs}
             current={view}
             month={month}
-            balance={balance}
+            split={split}
+            savings={!!account?.is_savings}
             opening={line.opening}
             days={line.days}
             span={daysIn(month)}

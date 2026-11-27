@@ -3,9 +3,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { dayLabel, money } from "@/lib/format";
-import type { AccountMonth } from "@/lib/money";
+import type { AccountMonth, Split } from "@/lib/money";
 import { DayLine, SpendBars } from "./charts";
-import { CategoryIcon } from "./ui";
+import { CategoryIcon, SplitBar } from "./ui";
 
 /** How many categories "where it went" lists. */
 const WENT = 3;
@@ -16,7 +16,8 @@ export function Glance({
   tabs,
   current,
   month,
-  balance,
+  split,
+  savings,
   opening,
   days,
   span,
@@ -27,8 +28,10 @@ export function Glance({
   /** The tab being shown: an account id, or "all". */
   current: string;
   month: string;
-  /** What it holds at the end of the last day shown. */
-  balance: number;
+  /** What it holds at the end of the last day shown, as saved money and money free to spend. */
+  split: Split;
+  /** A savings account: all of it is saved. */
+  savings: boolean;
   /** What it held as the month began. */
   opening: number;
   days: { date: string; balance: number }[];
@@ -65,8 +68,8 @@ export function Glance({
       <div className="glance-body">
         <div className="glance-top">
           <div>
-            <p className="glance-label">Balance</p>
-            <p className={`glance-big ${balance < 0 ? "text-red" : ""}`}>{money(balance)}</p>
+            <p className="glance-label">{savings ? "Saved" : split.saved > 0 ? "Free to spend" : "Balance"}</p>
+            <p className={`glance-big ${split.holds < 0 ? "text-red" : ""}`}>{money(savings ? split.saved : split.free)}</p>
           </div>
           <ul className="glance-figures">
             <li>
@@ -83,6 +86,8 @@ export function Glance({
             </li>
           </ul>
         </div>
+
+        <SplitBar split={split} savings={savings} />
 
         <div className="glance-graphs">
           {last ? (
