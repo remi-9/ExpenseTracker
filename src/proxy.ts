@@ -19,9 +19,12 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Checks the login by its signature, here on the server, instead of asking Supabase on
+  // every request. The signing keys are fetched once and kept; a token that has run out is
+  // still renewed with Supabase, which is also when a login ended elsewhere stops working.
+  // (A project with a shared signing secret has no public keys, and is asked as before.)
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims;
 
   const { pathname } = request.nextUrl;
   const isPublic = pathname.startsWith("/login") || pathname.startsWith("/auth");
