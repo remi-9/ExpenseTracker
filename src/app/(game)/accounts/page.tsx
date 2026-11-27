@@ -1,5 +1,6 @@
-/* eslint-disable @next/next/no-img-element -- tiny remote pixel sprites */
 import Link from "next/link";
+import { AccountForms } from "@/components/account-form";
+import { AccountViews, WhenView } from "@/components/account-view";
 import { ACCOUNT_KIND_LABEL, AccountParty } from "@/components/accounts";
 import { ParamPopup, PopupCancel, PopupLink } from "@/components/popup";
 import { PlayOnMount } from "@/components/sound";
@@ -7,7 +8,7 @@ import { StatementForm } from "@/components/statement-form";
 import { LinkPending, SubmitButton } from "@/components/submit";
 import { Bar, CategoryIcon, Columns, Dialog, hpTone, Panel, SplitBar } from "@/components/ui";
 import { TossedNotice } from "@/components/tossed";
-import { addTransfer, deleteTransfer, logBalanceGap, saveAccount, setAccountArchived } from "@/lib/actions";
+import { addTransfer, deleteTransfer, logBalanceGap, setAccountArchived } from "@/lib/actions";
 import { isSupabaseConfigured } from "@/lib/config";
 import {
   getAccountNet,
@@ -21,11 +22,9 @@ import {
 } from "@/lib/data";
 import { dayLabel, dayLong, money, parseAmount, parseMonth, today } from "@/lib/format";
 import { accountBalances, accountHealth, accountMonth, accountSplits, balanceGap, balanceOn, gapCategory, savedByAccount, totalSplit } from "@/lib/money";
-import { sprite } from "@/lib/partners";
-import type { Account, AccountKind } from "@/lib/types";
 
-// The first 151 Pokémon are offered as an account's guardian.
-const GUARDIANS = Array.from({ length: 151 }, (_, i) => i + 1);
+/** The view when there is no account in use to look at. */
+const NO_ACCOUNT = "none";
 const DONE: Record<string, string> = {
   moved: "Money moved.",
   restored: "Restored.",
@@ -76,32 +75,27 @@ export default async function AccountsPage({
   const rows = accountHealth(accountSplits(accountBalances(accounts, net), savedByAccount(savings)), transactions);
   const active = rows.filter((r) => !r.account.archived_at);
   const archived = rows.filter((r) => r.account.archived_at);
-  const picked = rows.find((r) => r.account.id === params.a) ?? active[0];
+  // The account the address asked for. Looking at another one happens in the browser (account-view.tsx),
+  // so every account's panel is sent; this one is only where a form's answer or a message belongs.
+  const asked = rows.find((r) => r.account.id === params.a) ?? active[0];
   // The short forms are pop-ups that arrive with the page and open in the browser when the
   // address names them (?edit=1, ?new=1, ?move=1, ?check=1, ?archive=1): see ParamPopup.
   // The server only sees one of those when a form comes back with an error, or to compare a balance.
-  const canMove = active.length > 1 && !!picked && !picked.account.archived_at;
-  const canArchive = !!picked && !picked.account.archived_at;
   const nameOf = (id: string) => accounts.find((a) => a.id === id)?.name ?? "an account that is gone";
   const total = totalSplit(rows);
 
-  // The picked account's month, and its transfers. Every transfer comes oldest first;
-  // the list wants the newest on top.
-  const figures = picked ? accountMonth(picked.account.id, transactions, everyTransfer.filter((t) => t.occurred_on.startsWith(month))) : null;
-  const ownTransfers = picked ? everyTransfer.filter((t) => t.from_account === picked.account.id || t.to_account === picked.account.id).reverse() : [];
   const showAll = params.t === "all";
-  const listed = ownTransfers.slice(0, showAll ? 20 : TRANSFERS_SHOWN);
 
   // Checking a balance and importing a statement both look at everything logged.
-  const checking = !!params.check && !!picked && !!params.actual;
-  const importing = !!params.import && !!picked;
+  const checking = !!params.check && !!asked && !!params.actual;
+  const importing = !!params.import && !!asked;
   const [categories, everyEntry] = checking || importing ? await Promise.all([getCategories(), getAllTransactions()]) : [[], []];
   const usable = categories.filter((c) => !c.archived_at);
   const checkedOn = /^\d{4}-\d{2}-\d{2}$/.test(params.on ?? "") ? params.on! : today();
   const actual = checking && params.actual ? readBalance(params.actual.trim()) : null;
-  const expected = checking ? balanceOn(picked.account, everyEntry, everyTransfer, checkedOn) : 0;
-  const gap = actual === null ? null : balanceGap(expected, actual);
-  const gapKind = gap?.state === "over" ? "income" : "expense";
+  const expected = checking ? balanceOn(asked.account, everyEntry, everyTransfer, checkedOn) : 0;
+  const askedGap = actual === null ? null : balanceGap(expected, actual);
+  const gapKind = askedGap?.state === "over" ? "income" : "expense";
   const gapChoices = usable.filter((c) => c.kind === gapKind);
   // The short forms open as pop-ups over the page; closing one comes back to the account.
   const inPopup = !!(params.new || params.edit || params.move || params.check || params.archive);
@@ -112,99 +106,343 @@ export default async function AccountsPage({
         {params.error}
       </p>
     ) : null;
-  const back = picked ? `/accounts?a=${picked.account.id}` : "/accounts";
 
-  /** The account form in its pop-up: an account being changed, or a new one. */
-  const accountForm = (editing: Account | undefined) => (
-      <ParamPopup param={editing ? "edit" : "new"} title={editing ? `Edit ${editing.name}` : "New account"} size="large" closeHref={back}>
-        {errorIn(editing ? params.edit : params.new)}
-        {!isSupabaseConfigured && <p className="mb-2 text-muted">Demo mode: accounts can be changed once Supabase is connected.</p>}
-        <form action={saveAccount} className="grid gap-3 sm:grid-cols-2">
-          {editing && <input type="hidden" name="id" value={editing.id} />}
+  type Row = (typeof rows)[number];
+  /** An account's month, its transfers (newest on top) and where its pop-ups close to. */
+  const partsOf = (picked: Row) => {
+    const ownTransfers = everyTransfer.filter((t) => t.from_account === picked.account.id || t.to_account === picked.account.id).reverse();
+    return {
+      figures: accountMonth(picked.account.id, transactions, everyTransfer.filter((t) => t.occurred_on.startsWith(month))),
+      ownTransfers,
+      listed: ownTransfers.slice(0, showAll ? 20 : TRANSFERS_SHOWN),
+      back: `/accounts?a=${picked.account.id}`,
+    };
+  };
+
+  /** The transfers panel beside an account. */
+  const transfersOf = (picked: Row) => {
+    const { ownTransfers, listed, back } = partsOf(picked);
+    return (
+      <Panel
+        className="account-transfers-panel"
+        title={`${picked.account.name}: transfers`}
+        aside={
+          ownTransfers.length > TRANSFERS_SHOWN && (
+            <Link href={showAll ? back : `${back}&t=all`} scroll={false} className="underline" data-sfx="page">
+              {showAll ? "Fewer" : "See all"}
+            </Link>
+          )
+        }
+      >
+        {listed.length === 0 ? (
+          <p className="text-muted">Nothing moved in or out yet.</p>
+        ) : (
+          <div className="account-transfers-scroll">
+            <ul className="account-transfers">
+              {listed.map((t) => {
+                const incoming = t.to_account === picked.account.id;
+                return (
+                  <li key={t.id}>
+                    <span className="text-muted">{dayLabel(t.occurred_on)}</span>
+                    <span className="min-w-0 break-words">
+                      {incoming ? `From ${nameOf(t.from_account)}` : `To ${nameOf(t.to_account)}`}
+                      {t.note && <span className="block text-muted">{t.note}</span>}
+                    </span>
+                    <span className="transfer-end">
+                      <span className={`amount ${incoming ? "text-green" : ""}`}>
+                        {incoming ? "+" : "−"}
+                        {money(t.amount)}
+                      </span>
+                      <form action={deleteTransfer}>
+                        <input type="hidden" name="id" value={t.id} />
+                        <SubmitButton className="btn" pending="…" sfx="delete">
+                          Undo
+                        </SubmitButton>
+                      </form>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </Panel>
+    );
+  };
+
+  /** An account's own panel, with its commands and the pop-ups they open. */
+  const accountOf = (picked: Row) => {
+    const { figures, back } = partsOf(picked);
+    const canMove = active.length > 1 && !picked.account.archived_at;
+    const canArchive = !picked.account.archived_at;
+    // What came back from the server (an error, a compared balance) belongs to the account it was asked for.
+    const mine = picked.account.id === asked?.account.id;
+    const gap = mine ? askedGap : null;
+    return (
+      <>
+      <Panel
+        title={picked.account.name}
+        aside={
+          <span>
+            {ACCOUNT_KIND_LABEL[picked.account.kind]}
+            {picked.account.is_savings ? " · Savings" : ""}
+            {picked.account.archived_at ? " · Archived" : ""}
+          </span>
+        }
+      >
+        <div className="account-head">
+          <CategoryIcon icon={picked.account.icon} size={48} />
+          <div className="min-w-0 flex-1">
+            {picked.saved > 0 && <p className="glance-label">{picked.account.is_savings ? "Saved" : "Free to spend"}</p>}
+            <p className={`account-balance ${picked.balance < 0 ? "text-red" : ""}`}>
+              {money(picked.account.is_savings ? picked.saved : picked.free)}
+            </p>
+            {/* With money set aside, the bar is the split; the party slot above keeps the month's HP. */}
+            {picked.saved > 0 ? (
+              <SplitBar split={picked} savings={picked.account.is_savings} />
+            ) : (
+              <Bar ratio={picked.ratio} tone={hpTone(picked.ratio)} label="Share left after this month's spending" />
+            )}
+          </div>
+        </div>
+        {figures && (
+          <dl className="account-figures">
+            <div>
+              <dt>Came in</dt>
+              <dd className="text-green">{money(figures.cameIn)}</dd>
+            </div>
+            <div>
+              <dt>Spent</dt>
+              <dd>{money(figures.spent)}</dd>
+            </div>
+            <div>
+              <dt>Moved in</dt>
+              <dd>{money(figures.movedIn)}</dd>
+            </div>
+            <div>
+              <dt>Moved out</dt>
+              <dd>{money(figures.movedOut)}</dd>
+            </div>
+            <div>
+              <dt>Saved</dt>
+              <dd>{money(figures.saved)}</dd>
+            </div>
+            <div>
+              <dt>Opening</dt>
+              <dd>{money(picked.account.opening_balance)}</dd>
+            </div>
+          </dl>
+        )}
+        <p className="mt-1 text-muted">This month, except the opening balance.</p>
+
+        <div className="menu commands account-commands" data-menu>
+          <PopupLink href={`${back}&edit=1`}>Edit</PopupLink>
+          {canMove && <PopupLink href={`${back}&move=1`}>Move money</PopupLink>}
+          {picked.saved > 0 && !picked.account.is_savings && !picked.account.archived_at && (
+            <Link href={`/log?kind=saving&dir=out&acct=${picked.account.id}`} className="menu-item" data-sfx="page">
+              Take out savings
+            </Link>
+          )}
+          <PopupLink href={`${back}&check=1`}>Check balance</PopupLink>
+          <Link href={`${back}&import=1`} scroll={false} className="menu-item" data-sfx="confirm">
+            <LinkPending>Import statement</LinkPending>
+          </Link>
+          {picked.account.archived_at ? (
+            <form action={setAccountArchived}>
+              <input type="hidden" name="id" value={picked.account.id} />
+              <input type="hidden" name="archive" value="0" />
+              <SubmitButton className="menu-item" pending="…" sfx="confirm">
+                Restore
+              </SubmitButton>
+            </form>
+          ) : (
+            <PopupLink href={`${back}&archive=1`}>Archive</PopupLink>
+          )}
+          <PopupLink href={`${back}&new=1`}>+ New account</PopupLink>
+        </div>
+      </Panel>
+
+
+    {canArchive && (
+      <ParamPopup param="archive" title={`Archive ${picked.account.name}?`} closeHref={back}>
+        {mine && errorIn(params.archive)}
+        <p className="mb-2">
+          {picked.account.name} leaves Home, the party and the forms. Its {money(picked.balance)}, entries and transfers stay, and it still counts in
+          the total.
+        </p>
+        <p className="mb-3 text-muted">You can restore it any time from Archived on this screen.</p>
+        <form action={setAccountArchived} className="popup-actions">
+          <input type="hidden" name="id" value={picked.account.id} />
+          <input type="hidden" name="archive" value="1" />
+          <PopupCancel>Keep it</PopupCancel>
+          <SubmitButton pending="Archiving…" sfx="delete">
+            Archive {picked.account.name}
+          </SubmitButton>
+        </form>
+      </ParamPopup>
+    )}
+
+    {canMove && (
+      <ParamPopup param="move" title="Move money" closeHref={back}>
+        {mine && errorIn(params.move)}
+        <form action={addTransfer} className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
-            Name
-            <input name="name" required defaultValue={editing?.name} placeholder="e.g. Savings account" className="field" />
-          </label>
-          <label className="flex flex-col gap-1">
-            Opening balance
-            <input
-              name="opening_balance"
-              inputMode="decimal"
-              defaultValue={editing?.opening_balance ?? ""}
-              placeholder="Before your first entry"
-              className="field"
-            />
-          </label>
-          <fieldset className="sm:col-span-2">
-            <legend className="mb-1">Kind</legend>
-            <div className="flex flex-wrap">
-              {(Object.keys(ACCOUNT_KIND_LABEL) as AccountKind[]).map((kind) => (
-                <label key={kind} className="chip">
-                  <input type="radio" name="kind" value={kind} defaultChecked={kind === (editing?.kind ?? "bank")} />
-                  {ACCOUNT_KIND_LABEL[kind]}
-                </label>
+            From
+            <select name="from_account" defaultValue={picked?.account.id} className="field">
+              {active.map((r) => (
+                <option key={r.account.id} value={r.account.id}>
+                  {r.account.name} ({money(r.balance)})
+                </option>
               ))}
-            </div>
-          </fieldset>
-          <fieldset className="sm:col-span-2">
-            <legend className="mb-1">What is it for?</legend>
-            <div className="flex flex-wrap">
-              <label className="chip">
-                <input type="radio" name="is_savings" value="0" defaultChecked={!editing?.is_savings} />
-                Everyday money
-              </label>
-              <label className="chip">
-                <input type="radio" name="is_savings" value="1" defaultChecked={!!editing?.is_savings} />
-                Savings
-              </label>
-            </div>
-            <p className="mt-1 text-muted">Everything in a savings account counts as saved, and none of it as free to spend.</p>
-          </fieldset>
-          <fieldset className="sm:col-span-2">
-            <legend className="mb-1">Guardian</legend>
-            <details>
-              <summary className="cursor-pointer text-muted">
-                Choose a Pokémon to stand for this account ({GUARDIANS.length}). Leave it and one is picked by kind.
-              </summary>
-              <div className="icon-grid">
-                {GUARDIANS.map((dex) => (
-                  <label key={dex} className="chip p-0.5!" title={names[dex - 1] ?? `No. ${dex}`}>
-                    <input
-                      type="radio"
-                      name="icon"
-                      value={`pkmn-${dex}`}
-                      defaultChecked={editing?.icon === `pkmn-${dex}`}
-                      aria-label={names[dex - 1] ?? `No. ${dex}`}
-                    />
-                    <img src={sprite.icon(dex)} alt="" width={40} height={30} className="pixel" loading="lazy" />
-                  </label>
-                ))}
-              </div>
-            </details>
-          </fieldset>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            To
+            <select name="to_account" defaultValue={active.find((r) => r.account.id !== picked?.account.id)?.account.id} className="field">
+              {active.map((r) => (
+                <option key={r.account.id} value={r.account.id}>
+                  {r.account.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            How much?
+            <input name="amount" inputMode="decimal" autoComplete="off" required autoFocus placeholder="0" className="field" />
+          </label>
+          <label className="flex flex-col gap-1">
+            When?
+            <input name="occurred_on" type="date" defaultValue={today()} className="field" />
+          </label>
+          <label className="flex flex-col gap-1 sm:col-span-2">
+            Note
+            <input name="note" placeholder="Optional, e.g. Cash for the week" className="field" />
+          </label>
+          <p className="text-muted sm:col-span-2">
+            Transfers are not income or spending.
+          </p>
           <div className="popup-actions sm:col-span-2">
             <PopupCancel />
-            <SubmitButton pending="Saving…" sfx="confirm">
-              {editing ? "Save changes" : "Add account"}
+            <SubmitButton pending="Moving…" sfx="deposit">
+              Move it
             </SubmitButton>
           </div>
         </form>
       </ParamPopup>
-  );
+    )}
+
+    {(
+      <ParamPopup param="check" title={`Check ${picked.account.name}`} closeHref={back}>
+        {mine && errorIn(params.check)}
+        <form action="/accounts" className="grid gap-3 sm:grid-cols-2">
+          <input type="hidden" name="a" value={picked.account.id} />
+          <input type="hidden" name="check" value="1" />
+          <label className="flex flex-col gap-1">
+            What does it really hold?
+            <input
+              name="actual"
+              inputMode="decimal"
+              autoComplete="off"
+              required
+              autoFocus={!gap}
+              defaultValue={mine ? params.actual : undefined}
+              placeholder="The balance your bank or wallet shows"
+              className="field"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            On which day?
+            <input name="on" type="date" defaultValue={checkedOn} max={today()} className="field" />
+          </label>
+          <div className="popup-actions sm:col-span-2">
+            <PopupCancel />
+            <button className="btn" data-sfx="confirm">
+              Compare
+            </button>
+          </div>
+        </form>
+
+        {gap?.state === "match" && (
+          <p className="mt-3 text-green" role="status">
+            It matches: your entries add up to {money(expected)} for {dayLong(checkedOn)}. Nothing to add.
+          </p>
+        )}
+        {gap && gap.state !== "match" && (
+          <form action={logBalanceGap} className="mt-3 flex flex-col gap-3" role="status">
+            <input type="hidden" name="account" value={picked.account.id} />
+            <input type="hidden" name="actual" value={params.actual} />
+            <input type="hidden" name="on" value={checkedOn} />
+            <p>
+              Your entries add up to {money(expected)} for {dayLong(checkedOn)}, so {picked.account.name} holds{" "}
+              <b>
+                {money(gap.amount)} {gap.state === "short" ? "less" : "more"}
+              </b>{" "}
+              than they say.{" "}
+
+            </p>
+            {gapChoices.length === 0 ? (
+              <p className="text-red">
+                Add {gapKind === "expense" ? "a spending" : "an income"} category in the Bag to log the difference under.
+              </p>
+            ) : (
+              <>
+                <label className="flex flex-col gap-1">
+                  Log the difference as {gapKind === "expense" ? "spending on" : "income from"}
+                  <select name="category_id" defaultValue={gapCategory(usable, gapKind)} className="field">
+                    {gapChoices.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="text-muted">
+                  Log anything you can name first, then compare again.
+                </p>
+                <div className="popup-actions">
+                  <SubmitButton pending="Logging…" sfx="confirm">
+                    Log {money(gap.amount)}
+                  </SubmitButton>
+                </div>
+              </>
+            )}
+          </form>
+        )}
+      </ParamPopup>
+    )}
+
+    {importing && mine && (
+      <Panel title={`Import a statement into ${picked.account.name}`}>
+        <p className="mb-3 text-muted">
+          Choose the PDF or CSV from your bank or wallet. Lines already logged are skipped.
+        </p>
+        <StatementForm
+          account={{ id: picked.account.id, name: picked.account.name }}
+          categories={usable.map(({ id, name, kind }) => ({ id, name, kind }))}
+          others={active.filter((r) => r.account.id !== picked.account.id).map((r) => ({ id: r.account.id, name: r.account.name }))}
+        />
+        <Link href={`/accounts?a=${picked.account.id}`} scroll={false} className="btn mt-3" data-sfx="page">
+          Done
+        </Link>
+      </Panel>
+    )}
+      </>
+    );
+  };
 
   return (
-    <>
+    <AccountViews ids={rows.map((r) => r.account.id)} fallback={active[0]?.account.id ?? NO_ACCOUNT}>
       {params.error && <PlayOnMount sounds={["error"]} />}
       {/* A form in a pop-up shows its own error; anything else shows it here. */}
       {params.error && !inPopup && <Dialog tone="error">{params.error}</Dialog>}
       {params.done && DONE[params.done] && <Dialog>{DONE[params.done]}</Dialog>}
       {params.done === "unmoved" && params.r && <TossedNotice message="Transfer undone." id={params.r} back="/accounts" />}
-      {params.done === "unarchived" && picked && <Dialog>{picked.account.name} is back.</Dialog>}
-      {params.done === "archived" && picked?.account.archived_at && (
+      {params.done === "unarchived" && asked && <Dialog>{asked.account.name} is back.</Dialog>}
+      {params.done === "archived" && asked?.account.archived_at && (
         <div className="box flex flex-wrap items-center justify-between gap-3" role="status">
-          <p className="text-xl">{picked.account.name} is archived. It is under Archived now.</p>
+          <p className="text-xl">{asked.account.name} is archived. It is under Archived now.</p>
           <form action={setAccountArchived}>
-            <input type="hidden" name="id" value={picked.account.id} />
+            <input type="hidden" name="id" value={asked.account.id} />
             <input type="hidden" name="archive" value="0" />
             <SubmitButton pending="Restoring…" sfx="confirm">
               Restore
@@ -224,7 +462,7 @@ export default async function AccountsPage({
         {active.length === 0 ? (
           <p className="text-muted">No accounts yet. Add your bank, e-wallet or cash.</p>
         ) : (
-          <AccountParty rows={active} current={picked?.account.id} />
+          <AccountParty rows={active} pick />
         )}
       </Panel>
 
@@ -232,319 +470,44 @@ export default async function AccountsPage({
       <Columns
         side={
           <>
-            {picked && (
-              <Panel
-                className="account-transfers-panel"
-                title={`${picked.account.name}: transfers`}
-                aside={
-                  ownTransfers.length > TRANSFERS_SHOWN && (
-                    <Link href={showAll ? back : `${back}&t=all`} scroll={false} className="underline" data-sfx="page">
-                      {showAll ? "Fewer" : "See all"}
-                    </Link>
-                  )
-                }
-              >
-                {listed.length === 0 ? (
-                  <p className="text-muted">Nothing moved in or out yet.</p>
-                ) : (
-                  <div className="account-transfers-scroll">
-                    <ul className="account-transfers">
-                      {listed.map((t) => {
-                        const incoming = t.to_account === picked.account.id;
-                        return (
-                          <li key={t.id}>
-                            <span className="text-muted">{dayLabel(t.occurred_on)}</span>
-                            <span className="min-w-0 break-words">
-                              {incoming ? `From ${nameOf(t.from_account)}` : `To ${nameOf(t.to_account)}`}
-                              {t.note && <span className="block text-muted">{t.note}</span>}
-                            </span>
-                            <span className="transfer-end">
-                              <span className={`amount ${incoming ? "text-green" : ""}`}>
-                                {incoming ? "+" : "−"}
-                                {money(t.amount)}
-                              </span>
-                              <form action={deleteTransfer}>
-                                <input type="hidden" name="id" value={t.id} />
-                                <SubmitButton className="btn" pending="…" sfx="delete">
-                                  Undo
-                                </SubmitButton>
-                              </form>
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                )}
-              </Panel>
-            )}
+            {rows.map((row) => (
+              <WhenView key={row.account.id} view={row.account.id}>
+                {transfersOf(row)}
+              </WhenView>
+            ))}
 
             {archived.length > 0 && (
               <Panel title="Archived">
-                <AccountParty rows={archived} current={picked?.account.id} />
+                <AccountParty rows={archived} pick />
               </Panel>
             )}
           </>
         }
       >
-        {picked ? (
-          <Panel
-            title={picked.account.name}
-            aside={
-              <span>
-                {ACCOUNT_KIND_LABEL[picked.account.kind]}
-                {picked.account.is_savings ? " · Savings" : ""}
-                {picked.account.archived_at ? " · Archived" : ""}
-              </span>
-            }
-          >
-            <div className="account-head">
-              <CategoryIcon icon={picked.account.icon} size={48} />
-              <div className="min-w-0 flex-1">
-                {picked.saved > 0 && <p className="glance-label">{picked.account.is_savings ? "Saved" : "Free to spend"}</p>}
-                <p className={`account-balance ${picked.balance < 0 ? "text-red" : ""}`}>
-                  {money(picked.account.is_savings ? picked.saved : picked.free)}
-                </p>
-                {/* With money set aside, the bar is the split; the party slot above keeps the month's HP. */}
-                {picked.saved > 0 ? (
-                  <SplitBar split={picked} savings={picked.account.is_savings} />
-                ) : (
-                  <Bar ratio={picked.ratio} tone={hpTone(picked.ratio)} label="Share left after this month's spending" />
-                )}
-              </div>
-            </div>
-            {figures && (
-              <dl className="account-figures">
-                <div>
-                  <dt>Came in</dt>
-                  <dd className="text-green">{money(figures.cameIn)}</dd>
-                </div>
-                <div>
-                  <dt>Spent</dt>
-                  <dd>{money(figures.spent)}</dd>
-                </div>
-                <div>
-                  <dt>Moved in</dt>
-                  <dd>{money(figures.movedIn)}</dd>
-                </div>
-                <div>
-                  <dt>Moved out</dt>
-                  <dd>{money(figures.movedOut)}</dd>
-                </div>
-                <div>
-                  <dt>Saved</dt>
-                  <dd>{money(figures.saved)}</dd>
-                </div>
-                <div>
-                  <dt>Opening</dt>
-                  <dd>{money(picked.account.opening_balance)}</dd>
-                </div>
-              </dl>
-            )}
-            <p className="mt-1 text-muted">This month, except the opening balance.</p>
-
-            <div className="menu commands account-commands" data-menu>
-              <PopupLink href={`${back}&edit=1`}>Edit</PopupLink>
-              {canMove && <PopupLink href={`${back}&move=1`}>Move money</PopupLink>}
-              {picked.saved > 0 && !picked.account.is_savings && !picked.account.archived_at && (
-                <Link href={`/log?kind=saving&dir=out&acct=${picked.account.id}`} className="menu-item" data-sfx="page">
-                  Take out savings
-                </Link>
-              )}
-              <PopupLink href={`${back}&check=1`}>Check balance</PopupLink>
-              <Link href={`${back}&import=1`} scroll={false} className="menu-item" data-sfx="confirm">
-                <LinkPending>Import statement</LinkPending>
-              </Link>
-              {picked.account.archived_at ? (
-                <form action={setAccountArchived}>
-                  <input type="hidden" name="id" value={picked.account.id} />
-                  <input type="hidden" name="archive" value="0" />
-                  <SubmitButton className="menu-item" pending="…" sfx="confirm">
-                    Restore
-                  </SubmitButton>
-                </form>
-              ) : (
-                <PopupLink href={`${back}&archive=1`}>Archive</PopupLink>
-              )}
-              <PopupLink href={`${back}&new=1`}>+ New account</PopupLink>
-            </div>
-          </Panel>
-        ) : (
+        <WhenView view={NO_ACCOUNT}>
           <Panel title="Accounts">
             <p className="mb-3 text-muted">Add an account to start tracking where your money sits.</p>
             <PopupLink href="/accounts?new=1" className="btn">
               + New account
             </PopupLink>
           </Panel>
-        )}
-
-        {canArchive && (
-          <ParamPopup param="archive" title={`Archive ${picked.account.name}?`} closeHref={back}>
-            {errorIn(params.archive)}
-            <p className="mb-2">
-              {picked.account.name} leaves Home, the party and the forms. Its {money(picked.balance)}, entries and transfers stay, and it still counts in
-              the total.
-            </p>
-            <p className="mb-3 text-muted">You can restore it any time from Archived on this screen.</p>
-            <form action={setAccountArchived} className="popup-actions">
-              <input type="hidden" name="id" value={picked.account.id} />
-              <input type="hidden" name="archive" value="1" />
-              <PopupCancel>Keep it</PopupCancel>
-              <SubmitButton pending="Archiving…" sfx="delete">
-                Archive {picked.account.name}
-              </SubmitButton>
-            </form>
-          </ParamPopup>
-        )}
-
-        {picked && accountForm(picked.account)}
-        {accountForm(undefined)}
-
-        {canMove && (
-          <ParamPopup param="move" title="Move money" closeHref={back}>
-            {errorIn(params.move)}
-            <form action={addTransfer} className="grid gap-3 sm:grid-cols-2">
-              <label className="flex flex-col gap-1">
-                From
-                <select name="from_account" defaultValue={picked?.account.id} className="field">
-                  {active.map((r) => (
-                    <option key={r.account.id} value={r.account.id}>
-                      {r.account.name} ({money(r.balance)})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                To
-                <select name="to_account" defaultValue={active.find((r) => r.account.id !== picked?.account.id)?.account.id} className="field">
-                  {active.map((r) => (
-                    <option key={r.account.id} value={r.account.id}>
-                      {r.account.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                How much?
-                <input name="amount" inputMode="decimal" autoComplete="off" required autoFocus placeholder="0" className="field" />
-              </label>
-              <label className="flex flex-col gap-1">
-                When?
-                <input name="occurred_on" type="date" defaultValue={today()} className="field" />
-              </label>
-              <label className="flex flex-col gap-1 sm:col-span-2">
-                Note
-                <input name="note" placeholder="Optional, e.g. Cash for the week" className="field" />
-              </label>
-              <p className="text-muted sm:col-span-2">
-                Transfers are not income or spending.
-              </p>
-              <div className="popup-actions sm:col-span-2">
-                <PopupCancel />
-                <SubmitButton pending="Moving…" sfx="deposit">
-                  Move it
-                </SubmitButton>
-              </div>
-            </form>
-          </ParamPopup>
-        )}
-
-        {picked && (
-          <ParamPopup param="check" title={`Check ${picked.account.name}`} closeHref={back}>
-            {errorIn(params.check)}
-            <form action="/accounts" className="grid gap-3 sm:grid-cols-2">
-              <input type="hidden" name="a" value={picked.account.id} />
-              <input type="hidden" name="check" value="1" />
-              <label className="flex flex-col gap-1">
-                What does it really hold?
-                <input
-                  name="actual"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  required
-                  autoFocus={!gap}
-                  defaultValue={params.actual}
-                  placeholder="The balance your bank or wallet shows"
-                  className="field"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                On which day?
-                <input name="on" type="date" defaultValue={checkedOn} max={today()} className="field" />
-              </label>
-              <div className="popup-actions sm:col-span-2">
-                <PopupCancel />
-                <button className="btn" data-sfx="confirm">
-                  Compare
-                </button>
-              </div>
-            </form>
-
-            {gap?.state === "match" && (
-              <p className="mt-3 text-green" role="status">
-                It matches: your entries add up to {money(expected)} for {dayLong(checkedOn)}. Nothing to add.
-              </p>
-            )}
-            {gap && gap.state !== "match" && (
-              <form action={logBalanceGap} className="mt-3 flex flex-col gap-3" role="status">
-                <input type="hidden" name="account" value={picked.account.id} />
-                <input type="hidden" name="actual" value={params.actual} />
-                <input type="hidden" name="on" value={checkedOn} />
-                <p>
-                  Your entries add up to {money(expected)} for {dayLong(checkedOn)}, so {picked.account.name} holds{" "}
-                  <b>
-                    {money(gap.amount)} {gap.state === "short" ? "less" : "more"}
-                  </b>{" "}
-                  than they say.{" "}
-
-                </p>
-                {gapChoices.length === 0 ? (
-                  <p className="text-red">
-                    Add {gapKind === "expense" ? "a spending" : "an income"} category in the Bag to log the difference under.
-                  </p>
-                ) : (
-                  <>
-                    <label className="flex flex-col gap-1">
-                      Log the difference as {gapKind === "expense" ? "spending on" : "income from"}
-                      <select name="category_id" defaultValue={gapCategory(usable, gapKind)} className="field">
-                        {gapChoices.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <p className="text-muted">
-                      Log anything you can name first, then compare again.
-                    </p>
-                    <div className="popup-actions">
-                      <SubmitButton pending="Logging…" sfx="confirm">
-                        Log {money(gap.amount)}
-                      </SubmitButton>
-                    </div>
-                  </>
-                )}
-              </form>
-            )}
-          </ParamPopup>
-        )}
-
-        {importing && (
-          <Panel title={`Import a statement into ${picked.account.name}`}>
-            <p className="mb-3 text-muted">
-              Choose the PDF or CSV from your bank or wallet. Lines already logged are skipped.
-            </p>
-            <StatementForm
-              account={{ id: picked.account.id, name: picked.account.name }}
-              categories={usable.map(({ id, name, kind }) => ({ id, name, kind }))}
-              others={active.filter((r) => r.account.id !== picked.account.id).map((r) => ({ id: r.account.id, name: r.account.name }))}
-            />
-            <Link href={`/accounts?a=${picked.account.id}`} scroll={false} className="btn mt-3" data-sfx="page">
-              Done
-            </Link>
-          </Panel>
-        )}
+        </WhenView>
+        {rows.map((row) => (
+          <WhenView key={row.account.id} view={row.account.id}>
+            {accountOf(row)}
+          </WhenView>
+        ))}
+        <AccountForms
+          accounts={accounts}
+          names={names}
+          demo={!isSupabaseConfigured}
+          error={
+            params.error && (params.edit || params.new)
+              ? { message: params.error, popup: params.edit ? "edit" : "new", account: asked?.account.id }
+              : undefined
+          }
+        />
       </Columns>
-    </>
+    </AccountViews>
   );
 }

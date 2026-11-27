@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { money } from "@/lib/format";
 import type { AccountHealth, Split } from "@/lib/money";
+import { ViewSlot } from "./account-view";
 import { CategoryIcon, hpTone } from "./ui";
 
 export const ACCOUNT_KIND_LABEL = { bank: "Bank", ewallet: "E-wallet", cash: "Cash", card: "Card" } as const;
@@ -12,6 +13,7 @@ export function AccountParty({
   rows,
   current,
   compact,
+  pick,
 }: {
   /** Each account with its HP and how its balance splits into saved and free. */
   rows: (AccountHealth & Split)[];
@@ -19,14 +21,15 @@ export function AccountParty({
   current?: string;
   /** A tighter strip, for the start menu. */
   compact?: boolean;
+  /** On the Pokémon screen: a tap looks at the account in place, and the one looked at is lit (see ViewSlot). */
+  pick?: boolean;
 }) {
   return (
     <ul className={`account-party ${compact ? "compact" : ""}`}>
       {rows.map(({ account, balance, ratio, saved, free, dipped }) => {
         const state = balance < 0 ? "out" : account.id === current ? "active" : "";
-        return (
-          <li key={account.id}>
-            <Link href={`/accounts?a=${account.id}`} className={`party-slot ${state}`} data-sfx="chip" aria-current={account.id === current ? "true" : undefined}>
+        const body = (
+          <>
               <CategoryIcon icon={account.icon} size={compact ? 30 : 40} />
               <span className="party-info">
                 <span className="flex items-baseline justify-between gap-2">
@@ -48,7 +51,19 @@ export function AccountParty({
                   <span className={balance < 0 ? "text-red" : ""}>{money(account.is_savings ? saved : free)}</span>
                 </span>
               </span>
-            </Link>
+          </>
+        );
+        return (
+          <li key={account.id}>
+            {pick ? (
+              <ViewSlot id={account.id} state={balance < 0 ? "out" : ""}>
+                {body}
+              </ViewSlot>
+            ) : (
+              <Link href={`/accounts?a=${account.id}`} className={`party-slot ${state}`} data-sfx="chip" aria-current={account.id === current ? "true" : undefined}>
+                {body}
+              </Link>
+            )}
           </li>
         );
       })}

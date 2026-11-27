@@ -91,3 +91,27 @@ export function ViewCheckLink() {
     </Link>
   );
 }
+
+/**
+ * One account in the party on the Pokémon screen: a tap looks at that account, in place.
+ * `state` is the slot's own class ("out" when overdrawn); the one being looked at is "active".
+ */
+export function ViewSlot({ id, state, children }: { id: string; state: string; children: ReactNode }) {
+  const current = useAccountView() === id;
+  const href = `/accounts?a=${id}`;
+  return (
+    <a
+      href={href}
+      className={`party-slot ${state || (current ? "active" : "")}`}
+      data-sfx="chip"
+      aria-current={current ? "true" : undefined}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        window.history.replaceState(null, "", href);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
