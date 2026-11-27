@@ -5,9 +5,16 @@
 import { useState } from "react";
 import { addTransfer } from "@/lib/actions";
 import { today } from "@/lib/format";
+import { useAccountView } from "./account-view";
 import { SubmitButton } from "./submit";
 
-export function MoveForm({
+/** The form starts from the account Home is looking at, and starts again when that changes. */
+export function MoveForm({ accounts }: { accounts: { id: string; name: string }[] }) {
+  const view = useAccountView();
+  return <MoveFields key={view} accounts={accounts} from={view} view={view} />;
+}
+
+function MoveFields({
   accounts,
   from,
   view,

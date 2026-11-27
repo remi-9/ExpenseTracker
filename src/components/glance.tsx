@@ -1,6 +1,6 @@
 // Home's account view: one account at a time (or all of them), with what it holds,
-// what was spent and set aside from it this month, and two small graphs.
-import Link from "next/link";
+// what was spent and set aside from it this month, and two small graphs. The tabs
+// above it, and which account shows, are in account-view.tsx.
 import type { ReactNode } from "react";
 import { dayLabel, money } from "@/lib/format";
 import type { AccountMonth, Split } from "@/lib/money";
@@ -10,12 +10,8 @@ import { CategoryIcon, SplitBar } from "./ui";
 /** How many categories "where it went" lists. */
 const WENT = 3;
 
-export type GlanceTab = { id: string; name: string; icon: string };
-
 export function Glance({
-  tabs,
-  current,
-  month,
+  all,
   split,
   savings,
   opening,
@@ -24,10 +20,8 @@ export function Glance({
   figures,
   went,
 }: {
-  tabs: GlanceTab[];
-  /** The tab being shown: an account id, or "all". */
-  current: string;
-  month: string;
+  /** Every account together, not one of them. */
+  all: boolean;
   /** What it holds at the end of the last day shown, as saved money and money free to spend. */
   split: Split;
   /** A savings account: all of it is saved. */
@@ -41,30 +35,12 @@ export function Glance({
   /** The month's spending by category, largest first, already named. */
   went: { id: string; name: string; icon: string; total: number }[];
 }) {
-  const all = current === "all";
   const moved = figures.movedIn - figures.movedOut;
   const moves: ReactNode[] = [`In ${money(figures.cameIn)}`];
   if (!all && (figures.movedIn > 0 || figures.movedOut > 0)) moves.push(`Moved ${moved < 0 ? "out" : "in"} ${money(Math.abs(moved))}`);
   const last = days[days.length - 1];
 
   return (
-    <section className="box glance p-0!" aria-label="Account">
-      <nav className="glance-tabs" aria-label="Accounts" data-menu>
-        {tabs.map((tab) => (
-          <Link
-            key={tab.id}
-            href={`/?m=${month}&a=${tab.id}`}
-            scroll={false}
-            data-sfx="chip"
-            aria-current={tab.id === current ? "true" : undefined}
-            title={tab.name}
-          >
-            <CategoryIcon icon={tab.icon} size={tab.icon.startsWith("pkmn-") ? 40 : 30} />
-            <span>{tab.name}</span>
-          </Link>
-        ))}
-      </nav>
-
       <div className="glance-body">
         <div className="glance-top">
           <div>
@@ -111,6 +87,5 @@ export function Glance({
           )}
         </div>
       </div>
-    </section>
   );
 }

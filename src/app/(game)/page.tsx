@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { CategoryPicker } from "@/components/category-picker";
 import { EntryResult } from "@/components/entry-result";
-import { Glance, type GlanceTab } from "@/components/glance";
+import { AccountViews, ViewAccountChips, ViewCheckLink, ViewField, ViewTabs, WhenView, type ViewTab } from "@/components/account-view";
+import { Glance } from "@/components/glance";
 import { MoveForm } from "@/components/move-form";
 import { NoteField } from "@/components/note-field";
 import { LowHpAlarm } from "@/components/nav";
@@ -158,34 +159,44 @@ export default async function Home({
   } else if (shiny) lines.push(`Every quest is done. ${partner.name} is shining!`);
   else if (nextQuest) lines.push(`${money(nextQuest.target - nextQuest.done)} more in ${nextQuest.category.name} finishes a quest.`);
 
-  // The account being looked at: the one asked for, else the first. "all" is every account together.
+  // Home looks at one account at a time, or all of them ("all"). Every view is worked out
+  // here and sent along, so changing account in the browser needs nothing more from the
+  // server (see account-view.tsx). Without a choice in the address, it is the first account.
   const usable = accounts.filter((a) => !a.archived_at);
-  const account = params.a === "all" ? undefined : (usable.find((a) => a.id === params.a) ?? usable[0]);
-  const view = account?.id ?? "all";
-  const tabs: GlanceTab[] = [...usable.map(({ id, name, icon }) => ({ id, name, icon })), { id: "all", name: "All", icon: "poke-ball" }];
-  const figures = accountMonth(account?.id ?? null, transactions, transfers);
-  // What it holds now: the account's own balance, or everything ever earned less everything spent.
-  const holds = account
-    ? accountBalances([account], net)[0].balance
-    : summarizeMonth(totals, "9999-12", opening).balance;
-  const line = dailyBalances(holds, accountDeltas(account?.id ?? null, since, moves), month, today());
-  const balance = line.days[line.days.length - 1]?.balance ?? holds;
-  // How that balance splits into saved and free to spend, as the month shown ended.
-  // Every account together adds each one up; money in no account at all is free.
+  const tabs: ViewTab[] = [...usable.map(({ id, name, icon }) => ({ id, name, icon })), { id: "all", name: "All", icon: "poke-ball" }];
+  const fallback = usable[0]?.id ?? "all";
+  // The view the address asks for: where a save or an undo comes back to.
+  const view = tabs.some((t) => t.id === params.a) ? params.a! : fallback;
+  // How each balance splits into saved and free to spend, as the month shown ended.
   const closing = accountBalances(accounts, net).map((b) => {
     const days = dailyBalances(b.balance, accountDeltas(b.account.id, since, moves), month, today()).days;
     return { account: b.account, balance: days[days.length - 1]?.balance ?? b.balance };
   });
   const splits = accountSplits(closing, savedByAccount(savings.filter((s) => s.occurred_on < monthEnd)));
   const everything = totalSplit(splits);
-  const split = account
-    ? splits.find((s) => s.account.id === account.id)!
-    : { ...everything, holds: balance, free: Math.round((everything.free + balance - everything.holds) * 100) / 100 };
-  const went = figures.went.flatMap(({ category_id, total }) => {
-    const c = categories.find((c) => c.id === category_id);
-    return c ? [{ id: c.id, name: c.name, icon: c.icon, total }] : [];
+  const views = tabs.map((tab) => {
+    const account = usable.find((a) => a.id === tab.id);
+    const figures = accountMonth(account?.id ?? null, transactions, transfers);
+    // What it holds now: the account's own balance, or everything ever earned less everything spent.
+    const holds = account ? accountBalances([account], net)[0].balance : summarizeMonth(totals, "9999-12", opening).balance;
+    const line = dailyBalances(holds, accountDeltas(account?.id ?? null, since, moves), month, today());
+    const balance = line.days[line.days.length - 1]?.balance ?? holds;
+    return {
+      id: tab.id,
+      account,
+      figures,
+      line,
+      // Every account together adds each one up; money in no account at all is free.
+      split: account
+        ? splits.find((s) => s.account.id === account.id)!
+        : { ...everything, holds: balance, free: Math.round((everything.free + balance - everything.holds) * 100) / 100 },
+      went: figures.went.flatMap(({ category_id, total }) => {
+        const c = categories.find((c) => c.id === category_id);
+        return c ? [{ id: c.id, name: c.name, icon: c.icon, total }] : [];
+      }),
+      recent: account ? transactions.filter((t) => t.account_id === account.id || t.to_account_id === account.id) : transactions,
+    };
   });
-  const recent = account ? transactions.filter((t) => t.account_id === account.id || t.to_account_id === account.id) : transactions;
 
   const savedCategory = categories.find((c) => c.id === params.cat);
   const savedAmount = Number(params.saved);
@@ -229,6 +240,7 @@ export default async function Home({
       )}
       {/* Wide windows: the account and the scene on the left, the jobs and the latest
           entries on the right (placed by .home-grid in globals.css). Phones: this order. */}
+      <AccountViews ids={tabs.map((t) => t.id)} fallback={fallback}>
       <div className="home-grid">
         <MonthPicker month={month} path="/" />
 
@@ -259,18 +271,23 @@ export default async function Home({
             </Link>
           </Panel>
         ) : (
-          <Glance
-            tabs={tabs}
-            current={view}
-            month={month}
-            split={split}
-            savings={!!account?.is_savings}
-            opening={line.opening}
-            days={line.days}
-            span={daysIn(month)}
-            figures={figures}
-            went={went}
-          />
+          <section className="box glance p-0!" aria-label="Account">
+            <ViewTabs tabs={tabs} month={month} />
+            {views.map((v) => (
+              <WhenView key={v.id} view={v.id}>
+                <Glance
+                  all={!v.account}
+                  split={v.split}
+                  savings={!!v.account?.is_savings}
+                  opening={v.line.opening}
+                  days={v.line.days}
+                  span={daysIn(month)}
+                  figures={v.figures}
+                  went={v.went}
+                />
+              </WhenView>
+            ))}
+          </section>
         )}
         <div className="home-side">
           {/* The everyday jobs, one tap each. The log pop-ups start on the account being looked at. */}
@@ -282,53 +299,58 @@ export default async function Home({
                   quick={quick}
                   categories={categories}
                   accounts={usable}
-                  account={account?.id ?? usable.find((a) => a.id === params.acct)?.id}
+                  account={usable.find((a) => a.id === params.acct)?.id}
                   lastCategory={params.cat}
                   recent={recentCategories}
                   hints={hints}
-                  view={view}
                 />
               </Popup>
             ))}
             {usable.length > 1 && (
               <Popup label="Move" title="Move money" size="small" className="menu-item" closeOnSubmit>
-                <MoveForm key={`${view}-${params.t ?? ""}`} accounts={usable.map(({ id, name }) => ({ id, name }))} from={account?.id} view={view} />
+                <MoveForm key={params.t ?? "new"} accounts={usable.map(({ id, name }) => ({ id, name }))} />
               </Popup>
             )}
-            <Popup
-              label="Recent"
-              title={account ? `${account.name}: latest` : "Latest entries"}
-              className="menu-item"
-              footer={
-                <Link href={`/log?m=${month}`} className="btn" data-sfx="page">
-                  See all
-                </Link>
-              }
-            >
-              {recent.length === 0 ? <p className="text-muted">Nothing logged this month.</p> : <EntryList entries={recent.slice(0, 8)} />}
-            </Popup>
-            <Link href={account ? `/accounts?a=${account.id}&check=1` : "/accounts"} className="menu-item" data-sfx="confirm" title="Compare with what the bank shows">
-              Check
-            </Link>
+            {views.map((v) => (
+              <WhenView key={v.id} view={v.id}>
+                <Popup
+                  label="Recent"
+                  title={v.account ? `${v.account.name}: latest` : "Latest entries"}
+                  className="menu-item"
+                  footer={
+                    <Link href={`/log?m=${month}`} className="btn" data-sfx="page">
+                      See all
+                    </Link>
+                  }
+                >
+                  {v.recent.length === 0 ? <p className="text-muted">Nothing logged this month.</p> : <EntryList entries={v.recent.slice(0, 8)} />}
+                </Popup>
+              </WhenView>
+            ))}
+            <ViewCheckLink />
             <Link href="/battle" className="menu-item" data-sfx="confirm">
               Battle
             </Link>
           </nav>
           {/* Wide windows only: the latest entries, which phones open from Recent. The
               panel ends where the scene does and the month's entries scroll inside it. */}
-          <Panel
-            title={account ? `${account.name}: latest` : "Latest entries"}
-            className="wide-only home-latest"
-            aside={
-              <Link href={`/log?m=${month}`} className="underline" data-sfx="page">
-                See all
-              </Link>
-            }
-          >
-            <div className="home-latest-list">
-              {recent.length === 0 ? <p className="text-muted">Nothing logged this month.</p> : <EntryList entries={recent} />}
-            </div>
-          </Panel>
+          {views.map((v) => (
+            <WhenView key={v.id} view={v.id}>
+              <Panel
+                title={v.account ? `${v.account.name}: latest` : "Latest entries"}
+                className="wide-only home-latest"
+                aside={
+                  <Link href={`/log?m=${month}`} className="underline" data-sfx="page">
+                    See all
+                  </Link>
+                }
+              >
+                <div className="home-latest-list">
+                  {v.recent.length === 0 ? <p className="text-muted">Nothing logged this month.</p> : <EntryList entries={v.recent} />}
+                </div>
+              </Panel>
+            </WhenView>
+          ))}
         </div>
         <SceneBox
           startFolded={options.scene === "compact"}
@@ -380,6 +402,7 @@ export default async function Home({
           }
         />
       </div>
+      </AccountViews>
     </>
   );
 }
@@ -393,12 +416,11 @@ function QuickLog({
   lastCategory,
   recent,
   hints,
-  view,
 }: {
   quick: (typeof QUICK)[number];
   categories: Category[];
   accounts: Account[];
-  /** The account to start on. */
+  /** The account to start on when Home is looking at every account together. */
   account?: string;
   /** The category of the entry logged last, which the form opens on if it is of this kind. */
   lastCategory?: string;
@@ -406,7 +428,6 @@ function QuickLog({
   recent: string[];
   /** Notes used before, for the "What for" suggestions. */
   hints: { note: string; category_id: string }[];
-  view: string;
 }) {
   const choices = categories.filter((c) => c.kind === quick.kind && !c.archived_at);
   const startOn = startCategory(choices, lastCategory, recent);
@@ -415,7 +436,7 @@ function QuickLog({
   return (
     <form action={addTransaction} className="popup-form">
       <input type="hidden" name="from" value="home" />
-      <input type="hidden" name="a" value={view} />
+      <ViewField name="a" />
       <input type="hidden" name="kind" value={quick.kind} />
       <label>
         How much?
@@ -429,14 +450,7 @@ function QuickLog({
       {accounts.length > 0 && (
         <fieldset>
           <legend>{quick.account}</legend>
-          <div className="flex flex-wrap">
-            {accounts.map((a) => (
-              <label key={a.id} className="chip">
-                <input type="radio" name="account" value={a.id} defaultChecked={a.id === (account ?? accounts[0].id)} />
-                {a.name}
-              </label>
-            ))}
-          </div>
+          <ViewAccountChips accounts={accounts.map(({ id, name }) => ({ id, name }))} preferred={account} />
         </fieldset>
       )}
       <details>
