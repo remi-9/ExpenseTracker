@@ -3,7 +3,7 @@
 // Pop-up windows: a framed game window over the dimmed page, with a title bar, a body
 // and an optional row of actions along the bottom. Esc, Close or a click outside closes
 // one. They are native <dialog>s, so focus stays inside and the page behind is inert.
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 
 /** How wide the window is: "small" for a question or a few fields, "large" for a full form. */
@@ -115,6 +115,60 @@ export function RoutePopup({ closeHref, ...window }: WindowProps & { closeHref: 
   }, []);
 
   return <PopupWindow dialog={dialog} onClose={() => shown.current && router.replace(closeHref, { scroll: false })} {...window} />;
+}
+
+/**
+ * A pop-up that arrives with the page and opens in the browser when the address carries
+ * `param` (for example /accounts?move=1), with no trip to the server. A PopupLink opens
+ * it; a page that comes back from the server with the parameter set, as after a form
+ * error, shows it open too. Closing it puts the address back to `closeHref`.
+ */
+export function ParamPopup({ param, closeHref, ...window }: WindowProps & { param: string; closeHref: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const wanted = useSearchParams().has(param);
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (wanted) open(element);
+    else if (element?.open) element.close();
+  }, [wanted]);
+
+  return (
+    <PopupWindow
+      dialog={dialog}
+      // Closed by Esc, Close or a click outside: the address follows. Closed because the address changed: nothing to do.
+      onClose={() => new URLSearchParams(location.search).has(param) && history.replaceState(null, "", closeHref)}
+      {...window}
+    />
+  );
+}
+
+/** A link that opens a ParamPopup by changing the address in place. It still works as a plain link. */
+export function PopupLink({ href, className = "menu-item", children }: { href: string; className?: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      className={className}
+      data-sfx="confirm"
+      aria-haspopup="dialog"
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        history.pushState(null, "", href);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/** Cancel, inside a pop-up: closes the pop-up it sits in. */
+export function PopupCancel({ children = "Cancel" }: { children?: ReactNode }) {
+  return (
+    <button type="button" className="btn" data-sfx="page" onClick={(event) => event.currentTarget.closest("dialog")?.close()}>
+      {children}
+    </button>
+  );
 }
 
 /** A titled part of a pop-up's body, with an optional figure at the right of the title. */

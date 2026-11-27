@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- tiny remote pixel sprites */
 import Link from "next/link";
 import { ACCOUNT_KIND_LABEL, AccountParty } from "@/components/accounts";
-import { RoutePopup } from "@/components/popup";
+import { ParamPopup, PopupCancel, PopupLink } from "@/components/popup";
 import { PlayOnMount } from "@/components/sound";
 import { StatementForm } from "@/components/statement-form";
 import { LinkPending, SubmitButton } from "@/components/submit";
@@ -22,7 +22,7 @@ import {
 import { dayLabel, dayLong, money, parseAmount, parseMonth, today } from "@/lib/format";
 import { accountBalances, accountHealth, accountMonth, accountSplits, balanceGap, balanceOn, gapCategory, savedByAccount, totalSplit } from "@/lib/money";
 import { sprite } from "@/lib/partners";
-import type { AccountKind } from "@/lib/types";
+import type { Account, AccountKind } from "@/lib/types";
 
 // The first 151 Pokémon are offered as an account's guardian.
 const GUARDIANS = Array.from({ length: 151 }, (_, i) => i + 1);
@@ -76,11 +76,12 @@ export default async function AccountsPage({
   const rows = accountHealth(accountSplits(accountBalances(accounts, net), savedByAccount(savings)), transactions);
   const active = rows.filter((r) => !r.account.archived_at);
   const archived = rows.filter((r) => r.account.archived_at);
-  const picked = rows.find((r) => r.account.id === params.a) ?? (params.new ? undefined : active[0]);
-  const editing = params.edit && picked ? picked.account : undefined;
-  const adding = !!params.new;
-  const moving = !!params.move && active.length > 1;
-  const confirmingArchive = !!params.archive && !!picked && !picked.account.archived_at;
+  const picked = rows.find((r) => r.account.id === params.a) ?? active[0];
+  // The short forms are pop-ups that arrive with the page and open in the browser when the
+  // address names them (?edit=1, ?new=1, ?move=1, ?check=1, ?archive=1): see ParamPopup.
+  // The server only sees one of those when a form comes back with an error, or to compare a balance.
+  const canMove = active.length > 1 && !!picked && !picked.account.archived_at;
+  const canArchive = !!picked && !picked.account.archived_at;
   const nameOf = (id: string) => accounts.find((a) => a.id === id)?.name ?? "an account that is gone";
   const total = totalSplit(rows);
 
@@ -92,7 +93,7 @@ export default async function AccountsPage({
   const listed = ownTransfers.slice(0, showAll ? 20 : TRANSFERS_SHOWN);
 
   // Checking a balance and importing a statement both look at everything logged.
-  const checking = !!params.check && !!picked;
+  const checking = !!params.check && !!picked && !!params.actual;
   const importing = !!params.import && !!picked;
   const [categories, everyEntry] = checking || importing ? await Promise.all([getCategories(), getAllTransactions()]) : [[], []];
   const usable = categories.filter((c) => !c.archived_at);
@@ -103,8 +104,93 @@ export default async function AccountsPage({
   const gapKind = gap?.state === "over" ? "income" : "expense";
   const gapChoices = usable.filter((c) => c.kind === gapKind);
   // The short forms open as pop-ups over the page; closing one comes back to the account.
-  const inPopup = adding || !!editing || moving || checking || confirmingArchive;
+  const inPopup = !!(params.new || params.edit || params.move || params.check || params.archive);
+  /** A form's error, shown inside the pop-up the form is in. */
+  const errorIn = (asked: string | undefined) =>
+    asked && params.error ? (
+      <p className="mb-3 text-red" role="alert">
+        {params.error}
+      </p>
+    ) : null;
   const back = picked ? `/accounts?a=${picked.account.id}` : "/accounts";
+
+  /** The account form in its pop-up: an account being changed, or a new one. */
+  const accountForm = (editing: Account | undefined) => (
+      <ParamPopup param={editing ? "edit" : "new"} title={editing ? `Edit ${editing.name}` : "New account"} size="large" closeHref={back}>
+        {errorIn(editing ? params.edit : params.new)}
+        {!isSupabaseConfigured && <p className="mb-2 text-muted">Demo mode: accounts can be changed once Supabase is connected.</p>}
+        <form action={saveAccount} className="grid gap-3 sm:grid-cols-2">
+          {editing && <input type="hidden" name="id" value={editing.id} />}
+          <label className="flex flex-col gap-1">
+            Name
+            <input name="name" required defaultValue={editing?.name} placeholder="e.g. Savings account" className="field" />
+          </label>
+          <label className="flex flex-col gap-1">
+            Opening balance
+            <input
+              name="opening_balance"
+              inputMode="decimal"
+              defaultValue={editing?.opening_balance ?? ""}
+              placeholder="Before your first entry"
+              className="field"
+            />
+          </label>
+          <fieldset className="sm:col-span-2">
+            <legend className="mb-1">Kind</legend>
+            <div className="flex flex-wrap">
+              {(Object.keys(ACCOUNT_KIND_LABEL) as AccountKind[]).map((kind) => (
+                <label key={kind} className="chip">
+                  <input type="radio" name="kind" value={kind} defaultChecked={kind === (editing?.kind ?? "bank")} />
+                  {ACCOUNT_KIND_LABEL[kind]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="sm:col-span-2">
+            <legend className="mb-1">What is it for?</legend>
+            <div className="flex flex-wrap">
+              <label className="chip">
+                <input type="radio" name="is_savings" value="0" defaultChecked={!editing?.is_savings} />
+                Everyday money
+              </label>
+              <label className="chip">
+                <input type="radio" name="is_savings" value="1" defaultChecked={!!editing?.is_savings} />
+                Savings
+              </label>
+            </div>
+            <p className="mt-1 text-muted">Everything in a savings account counts as saved, and none of it as free to spend.</p>
+          </fieldset>
+          <fieldset className="sm:col-span-2">
+            <legend className="mb-1">Guardian</legend>
+            <details>
+              <summary className="cursor-pointer text-muted">
+                Choose a Pokémon to stand for this account ({GUARDIANS.length}). Leave it and one is picked by kind.
+              </summary>
+              <div className="icon-grid">
+                {GUARDIANS.map((dex) => (
+                  <label key={dex} className="chip p-0.5!" title={names[dex - 1] ?? `No. ${dex}`}>
+                    <input
+                      type="radio"
+                      name="icon"
+                      value={`pkmn-${dex}`}
+                      defaultChecked={editing?.icon === `pkmn-${dex}`}
+                      aria-label={names[dex - 1] ?? `No. ${dex}`}
+                    />
+                    <img src={sprite.icon(dex)} alt="" width={40} height={30} className="pixel" loading="lazy" />
+                  </label>
+                ))}
+              </div>
+            </details>
+          </fieldset>
+          <div className="popup-actions sm:col-span-2">
+            <PopupCancel />
+            <SubmitButton pending="Saving…" sfx="confirm">
+              {editing ? "Save changes" : "Add account"}
+            </SubmitButton>
+          </div>
+        </form>
+      </ParamPopup>
+  );
 
   return (
     <>
@@ -258,22 +344,14 @@ export default async function AccountsPage({
             <p className="mt-1 text-muted">This month, except the opening balance.</p>
 
             <div className="menu commands account-commands" data-menu>
-              <Link href={`${back}&edit=1`} scroll={false} className="menu-item" data-sfx="confirm">
-                <LinkPending>Edit</LinkPending>
-              </Link>
-              {active.length > 1 && !picked.account.archived_at && (
-                <Link href={`${back}&move=1`} scroll={false} className="menu-item" data-sfx="confirm">
-                  <LinkPending>Move money</LinkPending>
-                </Link>
-              )}
+              <PopupLink href={`${back}&edit=1`}>Edit</PopupLink>
+              {canMove && <PopupLink href={`${back}&move=1`}>Move money</PopupLink>}
               {picked.saved > 0 && !picked.account.is_savings && !picked.account.archived_at && (
                 <Link href={`/log?kind=saving&dir=out&acct=${picked.account.id}`} className="menu-item" data-sfx="page">
                   Take out savings
                 </Link>
               )}
-              <Link href={`${back}&check=1`} scroll={false} className="menu-item" data-sfx="confirm">
-                <LinkPending>Check balance</LinkPending>
-              </Link>
+              <PopupLink href={`${back}&check=1`}>Check balance</PopupLink>
               <Link href={`${back}&import=1`} scroll={false} className="menu-item" data-sfx="confirm">
                 <LinkPending>Import statement</LinkPending>
               </Link>
@@ -286,31 +364,23 @@ export default async function AccountsPage({
                   </SubmitButton>
                 </form>
               ) : (
-                <Link href={`${back}&archive=1`} scroll={false} className="menu-item" data-sfx="confirm">
-                  <LinkPending>Archive</LinkPending>
-                </Link>
+                <PopupLink href={`${back}&archive=1`}>Archive</PopupLink>
               )}
-              <Link href="/accounts?new=1" scroll={false} className="menu-item" data-sfx="confirm" aria-current={adding ? "true" : undefined}>
-                <LinkPending>+ New account</LinkPending>
-              </Link>
+              <PopupLink href={`${back}&new=1`}>+ New account</PopupLink>
             </div>
           </Panel>
         ) : (
           <Panel title="Accounts">
             <p className="mb-3 text-muted">Add an account to start tracking where your money sits.</p>
-            <Link href="/accounts?new=1" scroll={false} className="btn" data-sfx="confirm">
+            <PopupLink href="/accounts?new=1" className="btn">
               + New account
-            </Link>
+            </PopupLink>
           </Panel>
         )}
 
-        {confirmingArchive && (
-          <RoutePopup title={`Archive ${picked.account.name}?`} closeHref={back}>
-            {params.error && (
-              <p className="mb-3 text-red" role="alert">
-                {params.error}
-              </p>
-            )}
+        {canArchive && (
+          <ParamPopup param="archive" title={`Archive ${picked.account.name}?`} closeHref={back}>
+            {errorIn(params.archive)}
             <p className="mb-2">
               {picked.account.name} leaves Home, the party and the forms. Its {money(picked.balance)}, entries and transfers stay, and it still counts in
               the total.
@@ -319,106 +389,20 @@ export default async function AccountsPage({
             <form action={setAccountArchived} className="popup-actions">
               <input type="hidden" name="id" value={picked.account.id} />
               <input type="hidden" name="archive" value="1" />
-              <Link href={back} scroll={false} className="btn" data-sfx="page">
-                Keep it
-              </Link>
+              <PopupCancel>Keep it</PopupCancel>
               <SubmitButton pending="Archiving…" sfx="delete">
                 Archive {picked.account.name}
               </SubmitButton>
             </form>
-          </RoutePopup>
+          </ParamPopup>
         )}
 
-        {(adding || editing) && (
-          <RoutePopup title={editing ? `Edit ${editing.name}` : "New account"} size="large" closeHref={back}>
-            {params.error && (
-              <p className="mb-3 text-red" role="alert">
-                {params.error}
-              </p>
-            )}
-            {!isSupabaseConfigured && <p className="mb-2 text-muted">Demo mode: accounts can be changed once Supabase is connected.</p>}
-            <form action={saveAccount} className="grid gap-3 sm:grid-cols-2">
-              {editing && <input type="hidden" name="id" value={editing.id} />}
-              <label className="flex flex-col gap-1">
-                Name
-                <input name="name" required defaultValue={editing?.name} placeholder="e.g. Savings account" className="field" />
-              </label>
-              <label className="flex flex-col gap-1">
-                Opening balance
-                <input
-                  name="opening_balance"
-                  inputMode="decimal"
-                  defaultValue={editing?.opening_balance ?? ""}
-                  placeholder="Before your first entry"
-                  className="field"
-                />
-              </label>
-              <fieldset className="sm:col-span-2">
-                <legend className="mb-1">Kind</legend>
-                <div className="flex flex-wrap">
-                  {(Object.keys(ACCOUNT_KIND_LABEL) as AccountKind[]).map((kind) => (
-                    <label key={kind} className="chip">
-                      <input type="radio" name="kind" value={kind} defaultChecked={kind === (editing?.kind ?? "bank")} />
-                      {ACCOUNT_KIND_LABEL[kind]}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <fieldset className="sm:col-span-2">
-                <legend className="mb-1">What is it for?</legend>
-                <div className="flex flex-wrap">
-                  <label className="chip">
-                    <input type="radio" name="is_savings" value="0" defaultChecked={!editing?.is_savings} />
-                    Everyday money
-                  </label>
-                  <label className="chip">
-                    <input type="radio" name="is_savings" value="1" defaultChecked={!!editing?.is_savings} />
-                    Savings
-                  </label>
-                </div>
-                <p className="mt-1 text-muted">Everything in a savings account counts as saved, and none of it as free to spend.</p>
-              </fieldset>
-              <fieldset className="sm:col-span-2">
-                <legend className="mb-1">Guardian</legend>
-                <details>
-                  <summary className="cursor-pointer text-muted">
-                    Choose a Pokémon to stand for this account ({GUARDIANS.length}). Leave it and one is picked by kind.
-                  </summary>
-                  <div className="icon-grid">
-                    {GUARDIANS.map((dex) => (
-                      <label key={dex} className="chip p-0.5!" title={names[dex - 1] ?? `No. ${dex}`}>
-                        <input
-                          type="radio"
-                          name="icon"
-                          value={`pkmn-${dex}`}
-                          defaultChecked={editing?.icon === `pkmn-${dex}`}
-                          aria-label={names[dex - 1] ?? `No. ${dex}`}
-                        />
-                        <img src={sprite.icon(dex)} alt="" width={40} height={30} className="pixel" loading="lazy" />
-                      </label>
-                    ))}
-                  </div>
-                </details>
-              </fieldset>
-              <div className="popup-actions sm:col-span-2">
-                <Link href={picked ? `/accounts?a=${picked.account.id}` : "/accounts"} scroll={false} className="btn" data-sfx="page">
-                  Cancel
-                </Link>
-                <SubmitButton pending="Saving…" sfx="confirm">
-                  {editing ? "Save changes" : "Add account"}
-                </SubmitButton>
-              </div>
-            </form>
-          </RoutePopup>
-        )}
+        {picked && accountForm(picked.account)}
+        {accountForm(undefined)}
 
-        {moving && (
-          <RoutePopup title="Move money" closeHref={back}>
-            {params.error && (
-              <p className="mb-3 text-red" role="alert">
-                {params.error}
-              </p>
-            )}
+        {canMove && (
+          <ParamPopup param="move" title="Move money" closeHref={back}>
+            {errorIn(params.move)}
             <form action={addTransfer} className="grid gap-3 sm:grid-cols-2">
               <label className="flex flex-col gap-1">
                 From
@@ -456,24 +440,18 @@ export default async function AccountsPage({
                 Transfers are not income or spending.
               </p>
               <div className="popup-actions sm:col-span-2">
-                <Link href="/accounts" scroll={false} className="btn" data-sfx="page">
-                  Cancel
-                </Link>
+                <PopupCancel />
                 <SubmitButton pending="Moving…" sfx="deposit">
                   Move it
                 </SubmitButton>
               </div>
             </form>
-          </RoutePopup>
+          </ParamPopup>
         )}
 
-        {checking && (
-          <RoutePopup title={`Check ${picked.account.name}`} closeHref={back}>
-            {params.error && (
-              <p className="mb-3 text-red" role="alert">
-                {params.error}
-              </p>
-            )}
+        {picked && (
+          <ParamPopup param="check" title={`Check ${picked.account.name}`} closeHref={back}>
+            {errorIn(params.check)}
             <form action="/accounts" className="grid gap-3 sm:grid-cols-2">
               <input type="hidden" name="a" value={picked.account.id} />
               <input type="hidden" name="check" value="1" />
@@ -495,9 +473,7 @@ export default async function AccountsPage({
                 <input name="on" type="date" defaultValue={checkedOn} max={today()} className="field" />
               </label>
               <div className="popup-actions sm:col-span-2">
-                <Link href={`/accounts?a=${picked.account.id}`} scroll={false} className="btn" data-sfx="page">
-                  Cancel
-                </Link>
+                <PopupCancel />
                 <button className="btn" data-sfx="confirm">
                   Compare
                 </button>
@@ -550,7 +526,7 @@ export default async function AccountsPage({
                 )}
               </form>
             )}
-          </RoutePopup>
+          </ParamPopup>
         )}
 
         {importing && (
