@@ -151,17 +151,37 @@ export function ParamPopup({ param, closeHref, ...window }: WindowProps & { para
 }
 
 /** A link that opens a ParamPopup by changing the address in place. It still works as a plain link. */
-export function PopupLink({ href, className = "menu-item", children }: { href: string; className?: string; children: ReactNode }) {
+export function PopupLink({
+  href,
+  className = "menu-item",
+  replace,
+  label,
+  kind,
+  children,
+}: {
+  href: string;
+  className?: string;
+  /** Take the place of the address instead of adding to the history: for moving from one pop-up to another. */
+  replace?: boolean;
+  /** An accessible name, when the content does not say what opens. */
+  label?: string;
+  /** Sets data-kind, which entry cards are coloured by. */
+  kind?: string;
+  children: ReactNode;
+}) {
   return (
     <a
       href={href}
       className={className}
       data-sfx="confirm"
       aria-haspopup="dialog"
+      aria-label={label}
+      data-kind={kind}
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
         event.preventDefault();
-        history.pushState(null, "", href);
+        if (replace) history.replaceState(null, "", href);
+        else history.pushState(null, "", href);
       }}
     >
       {children}

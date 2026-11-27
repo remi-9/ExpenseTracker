@@ -1,15 +1,14 @@
 /* eslint-disable @next/next/no-img-element -- tiny remote pixel sprite */
 import Link from "next/link";
-import { CategoryPicker } from "@/components/category-picker";
 import { EntryResult } from "@/components/entry-result";
-import { NoteField } from "@/components/note-field";
-import { RoutePopup } from "@/components/popup";
+import { EntryForm, EntryPopups } from "@/components/entry-form";
+import { ParamPopup, PopupLink } from "@/components/popup";
 import { PlayOnMount } from "@/components/sound";
 import { Hearts } from "@/components/sprite";
 import { SubmitButton } from "@/components/submit";
 import { TossedList, TossedNotice } from "@/components/tossed";
 import { CategoryIcon, Dialog, EntryAmount, EntryWhat, MonthPicker, Panel } from "@/components/ui";
-import { addTransaction, deleteTransaction, payBill, updateTransaction } from "@/lib/actions";
+import { payBill } from "@/lib/actions";
 import {
   getAccounts,
   getBillPayments,
@@ -28,14 +27,7 @@ import { dayLabel, dayLong, money, parseMonth, shiftMonth, today } from "@/lib/f
 import { getPlayer, payMonth, summarizeMonth, walletHp } from "@/lib/game";
 import { billsFor, dueLabel, leftAfterBills, openingTotal } from "@/lib/money";
 import { partnerAt, sprite } from "@/lib/partners";
-import { startCategory } from "@/lib/picks";
 import type { Kind, Transaction } from "@/lib/types";
-
-const KINDS: { kind: Kind; label: string; ask: string; account: string }[] = [
-  { kind: "expense", label: "I spent", ask: "On what?", account: "Paid from" },
-  { kind: "income", label: "I earned", ask: "From what?", account: "Paid into" },
-  { kind: "saving", label: "I saved", ask: "Into what?", account: "Taken from" },
-];
 
 /** Entry cards per page: three rows of four on a wide screen. */
 const PAGE_SIZE = 12;
@@ -104,17 +96,15 @@ export default async function LogPage({
   const thisMonth = today().startsWith(month);
 
   const editing = transactions.find((t) => t.id === params.edit);
-  const tossing = transactions.find((t) => t.id === params.del);
   const savedCategory = categories.find((c) => c.id === params.cat);
   const savedAmount = Number(params.saved);
   const savedEntry = transactions.find((t) => t.id === params.id);
 
-  // Categories keep the order they have in Setup, so each stays where your hand expects it.
-  // The form opens on the kind, category and account you used last. An entry being
-  // edited keeps its own category even if that has since been archived.
-  const choices = (kind: Kind, keep?: string) => categories.filter((c) => c.kind === kind && (!c.archived_at || c.id === keep));
   const kindOf = new Map(categories.map((c) => [c.id, c.kind]));
   const noteHints = hints.flatMap((h) => (kindOf.has(h.category_id) ? [{ ...h, kind: kindOf.get(h.category_id)! }] : []));
+
+  // What the entry form needs, for a new entry and for one being changed (entry-form.tsx).
+  const formData = { categories, accounts, noteHints, recent, month, thisMonth };
 
   const accountName = (id: string | null) => accounts.find((a) => a.id === id)?.name;
 
@@ -140,192 +130,6 @@ export default async function LogPage({
   const entriesHref = (p: number, kind: Kind | null | undefined = show) =>
     `/log?m=${month}${query ? `&q=${encodeURIComponent(query)}` : ""}${kind ? `&show=${kind}` : ""}${p > 1 ? `&p=${p}` : ""}`;
 
-  /**
-   * The entry form: a new entry on the page, or an entry being changed, in a pop-up.
-   * It opens on the kind, category and account you used last, or on the entry's own.
-   */
-  const entryForm = (editing: Transaction | undefined) => {
-    const kind = editing?.category.kind ?? KINDS.find((k) => k.kind === params.kind)?.kind ?? "expense";
-    const picked = editing?.category_id ?? params.cat;
-    // Accounts still in use, plus the one an old entry being edited sits in.
-    const usable = accounts.filter((a) => !a.archived_at || a.id === editing?.account_id || a.id === editing?.to_account_id);
-    const takingOut = editing ? !!editing.taken_out : params.dir === "out";
-    const pickedAccount = editing?.account_id ?? usable.find((a) => a.id === params.acct)?.id ?? usable[0]?.id;
-    return (
-      <form
-        key={editing?.id ?? params.t ?? "new"}
-        action={editing ? updateTransaction : addTransaction}
-        className={editing ? "entry-form" : "window entry-form"}
-        aria-label={editing ? "Edit entry" : "New entry"}
-      >
-        {editing && (
-          <>
-            <input type="hidden" name="id" value={editing.id} />
-            <input type="hidden" name="m" value={month} />
-            <input type="hidden" name="bill_id" value={editing.bill_id ?? ""} />
-          </>
-        )}
-
-        <div className="flex flex-wrap" role="radiogroup" aria-label="Kind of entry">
-          {KINDS.map((k) => (
-            <label key={k.kind} className="chip">
-              <input type="radio" name="kind" value={k.kind} defaultChecked={k.kind === kind} />
-              {k.label}
-            </label>
-          ))}
-        </div>
-
-        <label className="flex flex-col gap-1">
-          How much?
-          <span className="flex">
-            <span className="grid place-items-center bg-ink px-3 font-display text-xs text-panel">₱</span>
-            <input
-              name="amount"
-              inputMode="decimal"
-              autoComplete="off"
-              required
-              autoFocus
-              defaultValue={editing?.amount}
-              placeholder="0"
-              aria-describedby="amount-hint"
-              className="field text-2xl"
-            />
-          </span>
-          <small id="amount-hint" className="text-muted">
-            Sums work too, like 1200+350.
-          </small>
-        </label>
-
-        {/* One list per kind; the stylesheet shows the list for the kind that is checked. */}
-        {KINDS.map((k) => {
-          const list = choices(k.kind, editing?.category_id);
-          const first = editing ? editing.category_id : startCategory(list, picked, recent);
-          return (
-            <fieldset key={k.kind} className="kind-cats" data-kind={k.kind}>
-              {list.length === 0 ? (
-                <p className="text-muted">
-                  Nothing in this pocket yet.{" "}
-                  <Link href={`/setup?s=bag&pocket=${k.kind}&new=1`} className="text-blue underline">
-                    Add a category
-                  </Link>
-                  .
-                </p>
-              ) : (
-                <CategoryPicker name={`category_${k.kind}`} choices={list} picked={first} label={k.ask} />
-              )}
-            </fieldset>
-          );
-        })}
-
-        <label className="flex flex-col gap-1">
-          What for?
-          <NoteField hints={noteHints} defaultValue={editing?.note ?? ""} />
-        </label>
-
-        {usable.length > 0 && (
-          <fieldset>
-            {/* The question changes with the kind: paid from, paid into, taken from. */}
-            <legend className="mb-1">
-              {KINDS.map((k) => (
-                <span key={k.kind} className="kind-cats" data-kind={k.kind}>
-                  {k.account}
-                </span>
-              ))}
-            </legend>
-            <div className="flex flex-wrap">
-              {usable.map((a) => (
-                <label key={a.id} className="chip">
-                  <input type="radio" name="account" value={a.id} defaultChecked={a.id === pickedAccount} />
-                  <CategoryIcon icon={a.icon} size={24} />
-                  {a.name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        )}
-
-        {/* Savings go in or come back out. Taking out frees the money in the account it is saved in. */}
-        <fieldset className="kind-cats" data-kind="saving">
-          <legend className="mb-1">Which way?</legend>
-          <div className="flex flex-wrap">
-            <label className="chip">
-              <input type="radio" name="direction" value="in" defaultChecked={!takingOut} />
-              Put in
-            </label>
-            <label className="chip">
-              <input type="radio" name="direction" value="out" defaultChecked={takingOut} />
-              Take out
-            </label>
-          </div>
-        </fieldset>
-
-        {usable.length > 1 && (
-          <fieldset className="kind-cats moved-to" data-kind="saving">
-            <legend className="mb-1">Moved to</legend>
-            <div className="flex flex-wrap">
-              <label className="chip">
-                <input type="radio" name="to_account" value="" defaultChecked={!editing?.to_account_id} />
-                It stays where it is
-              </label>
-              {usable.map((a) => (
-                <label key={a.id} className="chip">
-                  <input type="radio" name="to_account" value={a.id} defaultChecked={a.id === editing?.to_account_id} />
-                  <CategoryIcon icon={a.icon} size={24} />
-                  {a.name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        )}
-
-        <fieldset>
-          <legend className="mb-1">When?</legend>
-          <div className="flex flex-wrap items-center">
-            {thisMonth && !editing && (
-              <>
-                <label className="chip">
-                  <input type="radio" name="when" value="today" defaultChecked />
-                  Today
-                </label>
-                <label className="chip">
-                  <input type="radio" name="when" value="yesterday" />
-                  Yesterday
-                </label>
-              </>
-            )}
-            <label className="chip">
-              <input type="radio" name="when" value="date" defaultChecked={!thisMonth || !!editing} />
-              Another day
-            </label>
-            <input
-              name="occurred_on"
-              type="date"
-              aria-label="Date"
-              defaultValue={editing?.occurred_on ?? (thisMonth ? today() : `${month}-01`)}
-              className="field when-date"
-            />
-          </div>
-        </fieldset>
-
-        {editing ? (
-          <div className="popup-actions">
-            <Link href={`/log?m=${month}&del=${editing.id}`} className="lead px-2 text-red underline">
-              Toss this entry
-            </Link>
-            <Link href={`/log?m=${month}`} className="btn" data-sfx="page">
-              Cancel
-            </Link>
-            <SubmitButton sfx="confirm">Save changes</SubmitButton>
-          </div>
-        ) : (
-          <SubmitButton className="btn btn-primary py-3!" sfx="none">
-            Save entry
-          </SubmitButton>
-        )}
-      </form>
-    );
-  };
-
   return (
     <>
       {params.error && <PlayOnMount sounds={["error"]} />}
@@ -334,43 +138,17 @@ export default async function LogPage({
       {params.done && DONE[params.done] && <Dialog>{DONE[params.done]}</Dialog>}
       {params.done === "tossed" && params.r && <TossedNotice message="Entry tossed." id={params.r} back={`/log?m=${month}`} month={month} />}
 
-      {params.tossed && (
-        <RoutePopup title="Tossed lately" closeHref={`/log?m=${month}`}>
-          <p className="mb-2 text-muted">Kept for 30 days. They count in no total until restored.</p>
-          <TossedList rows={tossed} categories={categories} accounts={accounts} back={`/log?m=${month}&tossed=1`} />
-        </RoutePopup>
-      )}
+      <ParamPopup param="tossed" title="Tossed lately" closeHref={`/log?m=${month}`}>
+        <p className="mb-2 text-muted">Kept for 30 days. They count in no total until restored.</p>
+        <TossedList rows={tossed} categories={categories} accounts={accounts} back={`/log?m=${month}&tossed=1`} />
+      </ParamPopup>
 
-      {tossing && (
-        <RoutePopup title="Toss this entry?" size="small" closeHref={`/log?m=${month}`}>
-          <p role="alert">
-            {tossing.note ?? tossing.category.name}, {money(tossing.amount)}, {dayLong(tossing.occurred_on)}.
-          </p>
-          <div className="popup-actions">
-            <Link href={`/log?m=${month}`} scroll={false} className="btn" data-sfx="page">
-              No, keep it
-            </Link>
-            <form action={deleteTransaction}>
-              <input type="hidden" name="id" value={tossing.id} />
-              <input type="hidden" name="m" value={month} />
-              <SubmitButton pending="…" sfx="delete">
-                Yes, toss it
-              </SubmitButton>
-            </form>
-          </div>
-        </RoutePopup>
-      )}
-
-      {editing && !tossing && (
-        <RoutePopup title="Edit entry" size="large" closeHref={`/log?m=${month}`}>
-          {params.error && (
-            <p className="mb-3 text-red" role="alert">
-              {params.error}
-            </p>
-          )}
-          {entryForm(editing)}
-        </RoutePopup>
-      )}
+      {/* Changing or tossing one of the month's entries: opened in the browser by ?edit= or ?del=. */}
+      <EntryPopups
+        entries={transactions}
+        error={params.error && editing ? { message: params.error, entry: editing.id } : undefined}
+        {...formData}
+      />
 
       {/* The counter. Wide screens: status and the bills on the left, the entry
           on the right (placed by grid areas in globals.css). Phones: the order written here. */}
@@ -395,7 +173,7 @@ export default async function LogPage({
         </div>
 
         {/* Re-keyed after every save, so the amount clears and takes the cursor again. */}
-        {entryForm(undefined)}
+        <EntryForm key={params.t ?? "new"} start={{ kind: params.kind, cat: params.cat, acct: params.acct, dir: params.dir }} {...formData} />
 
         <Panel
           title="Bills"
@@ -474,10 +252,10 @@ export default async function LogPage({
               <ul className="entries by-day">
                 {todays.map((t) => (
                   <li key={t.id}>
-                    <Link href={`/log?m=${month}&edit=${t.id}`} aria-label={`Edit ${t.note ?? t.category.name}`}>
+                    <PopupLink href={`/log?m=${month}&edit=${t.id}`} className="" label={`Edit ${t.note ?? t.category.name}`}>
                       <EntryWhat entry={t} />
                       <EntryAmount entry={t} />
-                    </Link>
+                    </PopupLink>
                   </li>
                 ))}
               </ul>
@@ -531,9 +309,9 @@ export default async function LogPage({
             ))}
           </nav>
           {tossed.length > 0 && (
-            <Link href={`/log?m=${month}&tossed=1`} scroll={false} className="chip" data-sfx="page">
+            <PopupLink href={`/log?m=${month}&tossed=1`} className="chip">
               Tossed ({tossed.length})
-            </Link>
+            </PopupLink>
           )}
           {/* Searches every month, by note or category name. */}
           <form action="/log" className="flex items-center" role="search">
@@ -560,12 +338,8 @@ export default async function LogPage({
           <ul className="cards">
             {cards.map((t) => (
               <li key={t.id}>
-                <Link
-                  href={`/log?m=${t.occurred_on.slice(0, 7)}&edit=${t.id}`}
-                  className="card"
-                  data-kind={t.category.kind}
-                  aria-label={`Edit ${t.note ?? t.category.name}, ${money(t.amount)}, ${dayLong(t.occurred_on)}`}
-                >
+                {/* An entry of the month shown opens in place; one found in another month goes there first. */}
+                <EntryCard entry={t} here={t.occurred_on.startsWith(month)}>
                   <span className="card-date">
                     {dayLabel(t.occurred_on)}
                     {query && ` ${t.occurred_on.slice(0, 4)}`}
@@ -581,7 +355,7 @@ export default async function LogPage({
                     {t.taken_out && " (taken out)"}
                   </span>
                   <span className="card-note">{t.note ?? " "}</span>
-                </Link>
+                </EntryCard>
               </li>
             ))}
           </ul>
@@ -610,5 +384,20 @@ export default async function LogPage({
         )}
       </Panel>
     </>
+  );
+}
+
+/** An entry card: a link that opens the entry to change it. */
+function EntryCard({ entry: t, here, children }: { entry: Transaction; here: boolean; children: React.ReactNode }) {
+  const href = `/log?m=${t.occurred_on.slice(0, 7)}&edit=${t.id}`;
+  const label = `Edit ${t.note ?? t.category.name}, ${money(t.amount)}, ${dayLong(t.occurred_on)}`;
+  return here ? (
+    <PopupLink href={href} className="card" kind={t.category.kind} label={label}>
+      {children}
+    </PopupLink>
+  ) : (
+    <Link href={href} className="card" data-kind={t.category.kind} aria-label={label}>
+      {children}
+    </Link>
   );
 }
