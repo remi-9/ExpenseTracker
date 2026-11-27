@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { dayLabel, money, monthLabel, shiftMonth } from "@/lib/format";
 import type { Split } from "@/lib/money";
 import { sprite } from "@/lib/partners";
+import { LinkPending } from "./submit";
 import type { Transaction } from "@/lib/types";
 
 export function Panel({
@@ -75,11 +76,11 @@ export function MonthPicker({ month, path }: { month: string; path: string }) {
   return (
     <nav aria-label="Month" className="flex items-center justify-between gap-2">
       <Link href={href(-1)} className="btn" aria-label="Previous month" data-sfx="page">
-        ◀
+        <LinkPending>◀</LinkPending>
       </Link>
       <h1 className="font-display text-center text-sm leading-relaxed">{monthLabel(month)}</h1>
       <Link href={href(1)} className="btn" aria-label="Next month" data-sfx="page">
-        ▶
+        <LinkPending>▶</LinkPending>
       </Link>
     </nav>
   );

@@ -4,7 +4,7 @@ import { ACCOUNT_KIND_LABEL, AccountParty } from "@/components/accounts";
 import { RoutePopup } from "@/components/popup";
 import { PlayOnMount } from "@/components/sound";
 import { StatementForm } from "@/components/statement-form";
-import { SubmitButton } from "@/components/submit";
+import { LinkPending, SubmitButton } from "@/components/submit";
 import { Bar, CategoryIcon, Columns, Dialog, hpTone, Panel, SplitBar } from "@/components/ui";
 import { TossedNotice } from "@/components/tossed";
 import { addTransfer, deleteTransfer, logBalanceGap, saveAccount, setAccountArchived } from "@/lib/actions";
@@ -259,11 +259,11 @@ export default async function AccountsPage({
 
             <div className="menu commands account-commands" data-menu>
               <Link href={`${back}&edit=1`} scroll={false} className="menu-item" data-sfx="confirm">
-                Edit
+                <LinkPending>Edit</LinkPending>
               </Link>
               {active.length > 1 && !picked.account.archived_at && (
                 <Link href={`${back}&move=1`} scroll={false} className="menu-item" data-sfx="confirm">
-                  Move money
+                  <LinkPending>Move money</LinkPending>
                 </Link>
               )}
               {picked.saved > 0 && !picked.account.is_savings && !picked.account.archived_at && (
@@ -272,10 +272,10 @@ export default async function AccountsPage({
                 </Link>
               )}
               <Link href={`${back}&check=1`} scroll={false} className="menu-item" data-sfx="confirm">
-                Check balance
+                <LinkPending>Check balance</LinkPending>
               </Link>
               <Link href={`${back}&import=1`} scroll={false} className="menu-item" data-sfx="confirm">
-                Import statement
+                <LinkPending>Import statement</LinkPending>
               </Link>
               {picked.account.archived_at ? (
                 <form action={setAccountArchived}>
@@ -287,11 +287,11 @@ export default async function AccountsPage({
                 </form>
               ) : (
                 <Link href={`${back}&archive=1`} scroll={false} className="menu-item" data-sfx="confirm">
-                  Archive
+                  <LinkPending>Archive</LinkPending>
                 </Link>
               )}
               <Link href="/accounts?new=1" scroll={false} className="menu-item" data-sfx="confirm" aria-current={adding ? "true" : undefined}>
-                + New account
+                <LinkPending>+ New account</LinkPending>
               </Link>
             </div>
           </Panel>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLinkStatus } from "next/link";
 import type { ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -22,4 +23,13 @@ export function SubmitButton({
       {pending ? pendingLabel : children}
     </button>
   );
+}
+
+/**
+ * Goes inside a link: its content blinks from the tap until the page it leads to has
+ * arrived, so links that reload the same screen (another month, a pop-up) answer at once.
+ */
+export function LinkPending({ children }: { children: ReactNode }) {
+  const { pending } = useLinkStatus();
+  return <span className={pending ? "blink" : undefined}>{children}</span>;
 }

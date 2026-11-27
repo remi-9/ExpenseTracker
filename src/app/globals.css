@@ -996,7 +996,7 @@ button.party-slot:focus-visible {
 
 /* ---- Movement between pages ------------------------------------------------ */
 .page-enter {
-  animation: page-enter 0.24s steps(4, end) both;
+  animation: page-enter 0.12s steps(3, end) both;
 }
 @keyframes page-enter {
   from {

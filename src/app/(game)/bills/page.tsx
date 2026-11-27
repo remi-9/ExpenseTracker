@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CategoryPicker } from "@/components/category-picker";
 import { PlayOnMount } from "@/components/sound";
-import { SubmitButton } from "@/components/submit";
+import { LinkPending, SubmitButton } from "@/components/submit";
 import { CategoryIcon, Columns, Dialog, MonthPicker, Panel } from "@/components/ui";
 import { saveBill, setBillArchived } from "@/lib/actions";
 import { isSupabaseConfigured } from "@/lib/config";
@@ -138,7 +138,7 @@ export default async function BillsPage({
                 </Link>
               ))}
               <Link href={`/bills?m=${month}&new=1`} scroll={false} className="menu-item" data-sfx="confirm" aria-current={adding ? "true" : undefined}>
-                + New bill
+                <LinkPending>+ New bill</LinkPending>
               </Link>
             </div>
 
@@ -179,7 +179,7 @@ export default async function BillsPage({
                   </dl>
                   <div className="menu submenu bill-commands" data-menu>
                     <Link href={`/bills?m=${month}&b=${picked.id}&edit=1`} scroll={false} className="menu-item" data-sfx="confirm">
-                      Edit
+                      <LinkPending>Edit</LinkPending>
                     </Link>
                     <form action={setBillArchived}>
                       <input type="hidden" name="id" value={picked.id} />
