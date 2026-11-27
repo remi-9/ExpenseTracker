@@ -3390,6 +3390,9 @@ dialog.popup::backdrop {
   font-size: 1.35rem;
   line-height: 1.3;
 }
+.account-head .glance-label {
+  margin-bottom: 0.2rem;
+}
 /* This month in figures: three to a row, two on phones. */
 .account-figures {
   display: grid;

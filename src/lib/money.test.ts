@@ -472,4 +472,10 @@ describe("saved and free to spend", () => {
     const total = totalSplit([splitBalance(100, 30), splitBalance(20, 50), splitBalance(400, 0, true)]);
     expect(total).toEqual({ holds: 520, saved: 480, free: 70, dipped: 30 });
   });
+
+  test("the party's HP keeps each account's split beside it", () => {
+    const splits = accountSplits(accountBalances([account("a", 100)], new Map()), new Map([["a", 30]]));
+    const [row] = accountHealth(splits, [entry("expense", 100, "a")]);
+    expect([row.ratio, row.saved, row.free]).toEqual([0.5, 30, 70]);
+  });
 });

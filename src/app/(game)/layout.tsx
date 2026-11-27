@@ -9,6 +9,7 @@ import { signOut } from "@/lib/actions";
 import { APP_NAME, isSupabaseConfigured } from "@/lib/config";
 import {
   getAccountNet,
+  getSavings,
   getAccounts,
   getCategories,
   getCaught,
@@ -21,11 +22,11 @@ import {
 } from "@/lib/data";
 import { money, parseMonth } from "@/lib/format";
 import { BADGES, getPlayer, summarizeMonth } from "@/lib/game";
-import { accountBalances, accountHealth, openingTotal } from "@/lib/money";
+import { accountBalances, accountHealth, accountSplits, openingTotal, savedByAccount } from "@/lib/money";
 import { partnerAt, TRAINERS } from "@/lib/partners";
 
 export default async function GameLayout({ children }: { children: React.ReactNode }) {
-  const [options, trainerId, totals, categories, caught, accounts, net, entries, partnerId, names] = await Promise.all([
+  const [options, trainerId, totals, categories, caught, accounts, net, savings, entries, partnerId, names] = await Promise.all([
     getOptions(),
     getTrainerId(),
     getMonthTotals(),
@@ -33,6 +34,7 @@ export default async function GameLayout({ children }: { children: React.ReactNo
     getCaught(),
     getAccounts(),
     getAccountNet(),
+    getSavings(),
     getTransactions(parseMonth()),
     getPartnerId(),
     getPokemonNames(),
@@ -48,7 +50,7 @@ export default async function GameLayout({ children }: { children: React.ReactNo
     ["Money", money(summarizeMonth(totals, parseMonth(), openingTotal(accounts)).balance)],
   ];
   // Accounts in use, as the party shown beside the menu.
-  const party = accountHealth(accountBalances(accounts.filter((a) => !a.archived_at), net), entries);
+  const party = accountHealth(accountSplits(accountBalances(accounts.filter((a) => !a.archived_at), net), savedByAccount(savings)), entries);
   const partner = partnerAt(partnerId, player.level, names);
 
   return (

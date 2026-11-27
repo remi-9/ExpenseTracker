@@ -4,7 +4,7 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import type { AccountHealth } from "@/lib/money";
+import type { AccountHealth, Split } from "@/lib/money";
 import { sprite } from "@/lib/partners";
 import { play } from "@/lib/sfx";
 import { AccountParty } from "./accounts";
@@ -80,7 +80,7 @@ export function StartMenu({
   /** Your partner's dex number: its icon is the menu cursor. */
   partnerDex?: number;
   /** Your accounts, shown as a party. */
-  party: AccountHealth[];
+  party: (AccountHealth & Split)[];
 }) {
   const current = useScreen();
   const [open, setOpen] = useState(false);

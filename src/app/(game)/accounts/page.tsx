@@ -5,12 +5,13 @@ import { RoutePopup } from "@/components/popup";
 import { PlayOnMount } from "@/components/sound";
 import { StatementForm } from "@/components/statement-form";
 import { SubmitButton } from "@/components/submit";
-import { Bar, CategoryIcon, Columns, Dialog, hpTone, Panel } from "@/components/ui";
+import { Bar, CategoryIcon, Columns, Dialog, hpTone, Panel, SplitBar } from "@/components/ui";
 import { TossedNotice } from "@/components/tossed";
 import { addTransfer, deleteTransfer, logBalanceGap, saveAccount, setAccountArchived } from "@/lib/actions";
 import { isSupabaseConfigured } from "@/lib/config";
 import {
   getAccountNet,
+  getSavings,
   getAccounts,
   getAllTransactions,
   getAllTransfers,
@@ -19,7 +20,7 @@ import {
   getTransactions,
 } from "@/lib/data";
 import { dayLabel, dayLong, money, parseAmount, parseMonth, today } from "@/lib/format";
-import { accountBalances, accountHealth, accountMonth, balanceGap, balanceOn, gapCategory } from "@/lib/money";
+import { accountBalances, accountHealth, accountMonth, accountSplits, balanceGap, balanceOn, gapCategory, savedByAccount, totalSplit } from "@/lib/money";
 import { sprite } from "@/lib/partners";
 import type { AccountKind } from "@/lib/types";
 
@@ -64,14 +65,15 @@ export default async function AccountsPage({
 }) {
   const params = await searchParams;
   const month = parseMonth();
-  const [accounts, net, everyTransfer, names, transactions] = await Promise.all([
+  const [accounts, net, savings, everyTransfer, names, transactions] = await Promise.all([
     getAccounts(),
     getAccountNet(),
+    getSavings(),
     getAllTransfers(),
     getPokemonNames(),
     getTransactions(month),
   ]);
-  const rows = accountHealth(accountBalances(accounts, net), transactions);
+  const rows = accountHealth(accountSplits(accountBalances(accounts, net), savedByAccount(savings)), transactions);
   const active = rows.filter((r) => !r.account.archived_at);
   const archived = rows.filter((r) => r.account.archived_at);
   const picked = rows.find((r) => r.account.id === params.a) ?? (params.new ? undefined : active[0]);
@@ -80,7 +82,7 @@ export default async function AccountsPage({
   const moving = !!params.move && active.length > 1;
   const confirmingArchive = !!params.archive && !!picked && !picked.account.archived_at;
   const nameOf = (id: string) => accounts.find((a) => a.id === id)?.name ?? "an account that is gone";
-  const total = rows.reduce((sum, r) => sum + r.balance, 0);
+  const total = totalSplit(rows);
 
   // The picked account's month, and its transfers. Every transfer comes oldest first;
   // the list wants the newest on top.
@@ -125,7 +127,14 @@ export default async function AccountsPage({
         </div>
       )}
 
-      <Panel title="Pokémon" aside={<span>{money(total)} in all</span>}>
+      <Panel
+        title="Pokémon"
+        aside={
+          <span>
+            {total.saved > 0 ? `${money(total.free)} free · ${money(total.saved)} saved` : `${money(total.holds)} in all`}
+          </span>
+        }
+      >
         {active.length === 0 ? (
           <p className="text-muted">No accounts yet. Add your bank, e-wallet or cash.</p>
         ) : (
@@ -205,8 +214,16 @@ export default async function AccountsPage({
             <div className="account-head">
               <CategoryIcon icon={picked.account.icon} size={48} />
               <div className="min-w-0 flex-1">
-                <p className="account-balance">{money(picked.balance)}</p>
-                <Bar ratio={picked.ratio} tone={hpTone(picked.ratio)} label="Share left after this month's spending" />
+                {picked.saved > 0 && <p className="glance-label">{picked.account.is_savings ? "Saved" : "Free to spend"}</p>}
+                <p className={`account-balance ${picked.balance < 0 ? "text-red" : ""}`}>
+                  {money(picked.account.is_savings ? picked.saved : picked.free)}
+                </p>
+                {/* With money set aside, the bar is the split; the party slot above keeps the month's HP. */}
+                {picked.saved > 0 ? (
+                  <SplitBar split={picked} savings={picked.account.is_savings} />
+                ) : (
+                  <Bar ratio={picked.ratio} tone={hpTone(picked.ratio)} label="Share left after this month's spending" />
+                )}
               </div>
             </div>
             {figures && (

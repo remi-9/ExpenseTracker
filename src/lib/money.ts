@@ -49,7 +49,7 @@ export type AccountHealth = Balance & {
 };
 
 /** Each account as a party member: its balance, and an HP bar that drains as the month's spending comes out of it. */
-export function accountHealth(balances: Balance[], monthEntries: Movement[]): AccountHealth[] {
+export function accountHealth<B extends Balance>(balances: B[], monthEntries: Movement[]): (B & AccountHealth)[] {
   return balances.map((b) => {
     const spent = monthEntries
       .filter((e) => e.category.kind === "expense" && e.account_id === b.account.id)

@@ -1,8 +1,9 @@
 // Accounts shown the way a party is: one slot each, with an icon, the balance and
 // an HP bar that drains as the month's spending comes out of that account.
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { money } from "@/lib/format";
-import type { AccountHealth } from "@/lib/money";
+import type { AccountHealth, Split } from "@/lib/money";
 import { CategoryIcon, hpTone } from "./ui";
 
 export const ACCOUNT_KIND_LABEL = { bank: "Bank", ewallet: "E-wallet", cash: "Cash", card: "Card" } as const;
@@ -12,7 +13,8 @@ export function AccountParty({
   current,
   compact,
 }: {
-  rows: AccountHealth[];
+  /** Each account with its HP and how its balance splits into saved and free. */
+  rows: (AccountHealth & Split)[];
   /** The account that is open, on the Accounts screen. */
   current?: string;
   /** A tighter strip, for the start menu. */
@@ -20,7 +22,7 @@ export function AccountParty({
 }) {
   return (
     <ul className={`account-party ${compact ? "compact" : ""}`}>
-      {rows.map(({ account, balance, ratio }) => {
+      {rows.map(({ account, balance, ratio, saved, free, dipped }) => {
         const state = balance < 0 ? "out" : account.id === current ? "active" : "";
         return (
           <li key={account.id}>
@@ -34,7 +36,17 @@ export function AccountParty({
                 <span className="hpbar" role="meter" aria-label={`${account.name}: share left after this month's spending`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ratio * 100)}>
                   <span style={{ width: `${ratio * 100}%`, background: `var(--${hpTone(ratio)})` }} />
                 </span>
-                <span className={`text-right leading-none ${balance < 0 ? "text-red" : ""}`}>{money(balance)}</span>
+                {/* What can be spent, with what is set aside beside it. A savings account is all set aside. */}
+                <span className="flex items-baseline justify-between gap-2 leading-none">
+                  {saved > 0 && !compact ? (
+                    <span className={`legend ${dipped > 0 ? "text-red" : "text-muted"}`} style={{ "--tone": "var(--c7)" } as CSSProperties}>
+                      {account.is_savings ? "Savings" : dipped > 0 ? `${money(saved)} saved, ${money(dipped)} spent` : `${money(saved)} saved`}
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  <span className={balance < 0 ? "text-red" : ""}>{money(account.is_savings ? saved : free)}</span>
+                </span>
               </span>
             </Link>
           </li>
