@@ -121,9 +121,9 @@ export function RoutePopup({ closeHref, ...window }: WindowProps & { closeHref: 
  * A pop-up that arrives with the page and opens in the browser when the address carries
  * `param` (for example /accounts?move=1), with no trip to the server. A PopupLink opens
  * it; a page that comes back from the server with the parameter set, as after a form
- * error, shows it open too. Closing it puts the address back to `closeHref`.
+ * error, shows it open too. Closing it puts the address back to `closeHref`, or just takes the parameter off.
  */
-export function ParamPopup({ param, closeHref, ...window }: WindowProps & { param: string; closeHref: string }) {
+export function ParamPopup({ param, closeHref, ...window }: WindowProps & { param: string; closeHref?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const wanted = useSearchParams().has(param);
 
@@ -137,7 +137,14 @@ export function ParamPopup({ param, closeHref, ...window }: WindowProps & { para
     <PopupWindow
       dialog={dialog}
       // Closed by Esc, Close or a click outside: the address follows. Closed because the address changed: nothing to do.
-      onClose={() => new URLSearchParams(location.search).has(param) && history.replaceState(null, "", closeHref)}
+      onClose={() => {
+        const query = new URLSearchParams(location.search);
+        if (!query.has(param)) return;
+        // Without a `closeHref`, the address just loses what opened the pop-up.
+        query.delete(param);
+        query.delete("error");
+        history.replaceState(null, "", closeHref ?? `${location.pathname}${query.size ? `?${query}` : ""}`);
+      }}
       {...window}
     />
   );

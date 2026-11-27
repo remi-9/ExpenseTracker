@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { AccountViews, ViewLink, WhenView } from "@/components/account-view";
 import { CategoryPicker } from "@/components/category-picker";
+import { ParamPopup, PopupCancel, PopupLink } from "@/components/popup";
 import { PlayOnMount } from "@/components/sound";
-import { LinkPending, SubmitButton } from "@/components/submit";
+import { SubmitButton } from "@/components/submit";
 import { CategoryIcon, Columns, Dialog, MonthPicker, Panel } from "@/components/ui";
 import { saveBill, setBillArchived } from "@/lib/actions";
 import { isSupabaseConfigured } from "@/lib/config";
@@ -32,20 +34,90 @@ export default async function BillsPage({
   ]);
   const live = bills.filter((b) => !b.archived_at);
   const archived = bills.filter((b) => b.archived_at);
-  const adding = !!params.new;
-  const picked = bills.find((b) => b.id === params.b) ?? (adding ? undefined : live[0]);
-  const editing = params.edit ? picked : undefined;
+  // Every bill arrives with its facts and its form, and the one looked at (`b` in the
+  // address) is swapped in the browser, as are the Edit and New bill pop-ups (account-view.tsx).
   const statuses = billsFor(month, bills, payments, today());
   const category = (id: string) => categories.find((c) => c.id === id);
   const accountName = (id: string | null) => accounts.find((a) => a.id === id)?.name;
-  const usable = accounts.filter((a) => !a.archived_at || a.id === editing?.account_id);
-  const form = editing ?? (adding ? ({ category_id: params.cat } as Partial<Bill>) : undefined);
   // The Amulet Coin goes by the current month, whichever month is being looked at.
   const amulet = amuletEarned(billsFor(parseMonth(), bills, paidNow, today()));
-  const pickedStatus = picked ? statuses.find((s) => s.bill.id === picked.id) : undefined;
+  const hrefOf = (id: string) => `/bills?m=${month}&b=${id}`;
+
+  /** The bill form: a bill being changed, or a new one starting from `form`. */
+  const billForm = (editing: Bill | undefined, form: Partial<Bill>) => {
+    const usable = accounts.filter((a) => !a.archived_at || a.id === editing?.account_id);
+    return (
+      <>
+      {!isSupabaseConfigured && <p className="mb-2 text-muted">Demo mode: bills can be changed once Supabase is connected.</p>}
+      <form action={saveBill} className="grid gap-3 sm:grid-cols-2">
+        {editing && <input type="hidden" name="id" value={editing.id} />}
+        <label className="flex flex-col gap-1">
+          Name
+          <input name="name" required defaultValue={form.name ?? category(form.category_id ?? "")?.name} placeholder="e.g. Rent" className="field" />
+        </label>
+        <CategoryPicker
+          name="category_id"
+          label="Logged under"
+          picked={form.category_id}
+          choices={(Object.keys(KIND_LABEL) as Kind[]).flatMap((kind) =>
+            categories
+              .filter((c) => c.kind === kind && (!c.archived_at || c.id === form.category_id))
+              .map(({ id, name, icon }) => ({ id, name, icon, group: KIND_LABEL[kind] })),
+          )}
+        />
+        <label className="flex flex-col gap-1">
+          Usual amount
+          <input name="amount" inputMode="decimal" autoComplete="off" defaultValue={form.amount ?? ""} placeholder="Leave empty if it varies" className="field" />
+        </label>
+        <label className="flex flex-col gap-1">
+          Usually paid from (or into)
+          <select name="account" defaultValue={form.account_id ?? ""} className="field">
+            <option value="">Whichever I pick at the time</option>
+            {usable.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          Due on day
+          <input name="due_day" type="number" min={1} max={31} required defaultValue={form.due_day ?? 1} className="field" />
+          <small className="text-muted">Day 31 means the last day of shorter months.</small>
+        </label>
+        <fieldset className="bill-cadence">
+          <legend className="mb-1">How often?</legend>
+          <div className="flex flex-wrap items-center">
+            <label className="chip">
+              <input type="radio" name="cadence" value="monthly" defaultChecked={form.cadence !== "yearly"} />
+              Every month
+            </label>
+            <label className="chip">
+              <input type="radio" name="cadence" value="yearly" defaultChecked={form.cadence === "yearly"} />
+              Once a year
+            </label>
+            <select name="due_month" aria-label="Month it falls due" defaultValue={form.due_month ?? 1} className="field bill-month">
+              {MONTHS.map((name, i) => (
+                <option key={name} value={i + 1}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </fieldset>
+        <div className="popup-actions sm:col-span-2">
+          <PopupCancel />
+          <SubmitButton pending="Saving…" sfx="confirm">
+            {editing ? "Save changes" : "Store in the PC"}
+          </SubmitButton>
+        </div>
+      </form>
+      </>
+    );
+  };
 
   return (
-    <>
+    <AccountViews param="b" ids={bills.map((b) => b.id)} fallback={live[0]?.id ?? "none"}>
       {params.error && (
         <>
           <PlayOnMount sounds={["error"]} />
@@ -101,9 +173,9 @@ export default async function BillsPage({
                 <ul className="flex flex-wrap">
                   {archived.map((b) => (
                     <li key={b.id}>
-                      <Link href={`/bills?m=${month}&b=${b.id}`} scroll={false} className="chip" data-sfx="chip">
+                      <ViewLink id={b.id} href={hrefOf(b.id)} className="chip">
                         {b.name}
-                      </Link>
+                      </ViewLink>
                     </li>
                   ))}
                 </ul>
@@ -128,23 +200,26 @@ export default async function BillsPage({
           <div className="bag bag-wide bill-pc p-2">
             <div className="window menu bag-items" data-menu>
               {live.map((b) => (
-                <Link key={b.id} href={`/bills?m=${month}&b=${b.id}`} scroll={false} className="menu-item" data-sfx="chip" aria-current={b.id === picked?.id ? "true" : undefined}>
+                <ViewLink key={b.id} id={b.id} href={hrefOf(b.id)} className="menu-item">
                   <CategoryIcon icon={category(b.category_id)?.icon ?? "poke-ball"} size={24} />
                   {b.name}
                   <small>
                     {b.cadence === "yearly" ? `${MONTHS[(b.due_month ?? 1) - 1].slice(0, 3)} ` : ""}
                     {ordinal(b.due_day)}
                   </small>
-                </Link>
+                </ViewLink>
               ))}
-              <Link href={`/bills?m=${month}&new=1`} scroll={false} className="menu-item" data-sfx="confirm" aria-current={adding ? "true" : undefined}>
-                <LinkPending>+ New bill</LinkPending>
-              </Link>
+              <PopupLink href={`/bills?m=${month}&new=1`}>+ New bill</PopupLink>
             </div>
 
             <div className="window bill-detail">
-              {picked ? (
-                <>
+              <WhenView view="none">
+                <p>Rent, subscriptions, savings, your pay: anything on a schedule. Each shows on Log when due.</p>
+              </WhenView>
+              {bills.map((picked) => {
+                const pickedStatus = statuses.find((s) => s.bill.id === picked.id);
+                return (
+                  <WhenView key={picked.id} view={picked.id}>
                   <h2 className="bill-title">
                     <CategoryIcon icon={category(picked.category_id)?.icon ?? "poke-ball"} size={32} />
                     {picked.name}
@@ -178,9 +253,7 @@ export default async function BillsPage({
                     </div>
                   </dl>
                   <div className="menu submenu bill-commands" data-menu>
-                    <Link href={`/bills?m=${month}&b=${picked.id}&edit=1`} scroll={false} className="menu-item" data-sfx="confirm">
-                      <LinkPending>Edit</LinkPending>
-                    </Link>
+                    <PopupLink href={`${hrefOf(picked.id)}&edit=1`}>Edit</PopupLink>
                     <form action={setBillArchived}>
                       <input type="hidden" name="id" value={picked.id} />
                       <input type="hidden" name="archive" value={picked.archived_at ? "0" : "1"} />
@@ -192,86 +265,24 @@ export default async function BillsPage({
                       Pay on Log
                     </Link>
                   </div>
-                </>
-              ) : (
-                <p>Rent, subscriptions, savings, your pay: anything on a schedule. Each shows on Log when due.</p>
-              )}
+                  </WhenView>
+                );
+              })}
             </div>
           </div>
         </section>
 
-        {form && (
-          <Panel title={editing ? `Edit ${editing.name}` : "New bill"}>
-            {!isSupabaseConfigured && <p className="mb-2 text-muted">Demo mode: bills can be changed once Supabase is connected.</p>}
-            <form action={saveBill} className="grid gap-3 sm:grid-cols-2">
-              {editing && <input type="hidden" name="id" value={editing.id} />}
-              <label className="flex flex-col gap-1">
-                Name
-                <input name="name" required defaultValue={form.name ?? category(form.category_id ?? "")?.name} placeholder="e.g. Rent" className="field" />
-              </label>
-              <CategoryPicker
-                name="category_id"
-                label="Logged under"
-                picked={form.category_id}
-                choices={(Object.keys(KIND_LABEL) as Kind[]).flatMap((kind) =>
-                  categories
-                    .filter((c) => c.kind === kind && (!c.archived_at || c.id === form.category_id))
-                    .map(({ id, name, icon }) => ({ id, name, icon, group: KIND_LABEL[kind] })),
-                )}
-              />
-              <label className="flex flex-col gap-1">
-                Usual amount
-                <input name="amount" inputMode="decimal" autoComplete="off" defaultValue={form.amount ?? ""} placeholder="Leave empty if it varies" className="field" />
-              </label>
-              <label className="flex flex-col gap-1">
-                Usually paid from (or into)
-                <select name="account" defaultValue={form.account_id ?? ""} className="field">
-                  <option value="">Whichever I pick at the time</option>
-                  {usable.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                Due on day
-                <input name="due_day" type="number" min={1} max={31} required defaultValue={form.due_day ?? 1} className="field" />
-                <small className="text-muted">Day 31 means the last day of shorter months.</small>
-              </label>
-              <fieldset className="bill-cadence">
-                <legend className="mb-1">How often?</legend>
-                <div className="flex flex-wrap items-center">
-                  <label className="chip">
-                    <input type="radio" name="cadence" value="monthly" defaultChecked={form.cadence !== "yearly"} />
-                    Every month
-                  </label>
-                  <label className="chip">
-                    <input type="radio" name="cadence" value="yearly" defaultChecked={form.cadence === "yearly"} />
-                    Once a year
-                  </label>
-                  <select name="due_month" aria-label="Month it falls due" defaultValue={form.due_month ?? 1} className="field bill-month">
-                    {MONTHS.map((name, i) => (
-                      <option key={name} value={i + 1}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </fieldset>
-              <div className="flex flex-wrap gap-3 sm:col-span-2">
-                <SubmitButton pending="Saving…" sfx="confirm">
-                  {editing ? "Save changes" : "Store in the PC"}
-                </SubmitButton>
-                <Link href={`/bills?m=${month}${picked ? `&b=${picked.id}` : ""}`} scroll={false} className="btn" data-sfx="page">
-                  Cancel
-                </Link>
-              </div>
-            </form>
-          </Panel>
-        )}
-
+        {bills.map((b) => (
+          <WhenView key={b.id} view={b.id}>
+            <ParamPopup param="edit" title={`Edit ${b.name}`} size="large" closeHref={hrefOf(b.id)}>
+              {billForm(b, b)}
+            </ParamPopup>
+          </WhenView>
+        ))}
+        <ParamPopup param="new" title="New bill" size="large">
+          {billForm(undefined, { category_id: params.cat })}
+        </ParamPopup>
       </Columns>
-    </>
+    </AccountViews>
   );
 }
