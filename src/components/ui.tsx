@@ -146,6 +146,7 @@ export function EntryWhat({ entry: t }: { entry: Transaction }) {
     <span className="min-w-0 break-words">
       <CategoryIcon icon={t.category.icon} />
       {t.category.name}
+      {t.taken_out && <span className="ml-3 text-muted">Taken out</span>}
       {t.note && <span className="ml-3 text-muted">{t.note}</span>}
     </span>
   );
@@ -154,7 +155,8 @@ export function EntryWhat({ entry: t }: { entry: Transaction }) {
 export function EntryAmount({ entry: t }: { entry: Transaction }) {
   return (
     <span className={`amount ${t.category.kind === "income" ? "text-green" : ""}`}>
-      {t.category.kind === "income" ? "+" : "−"}
+      {/* Savings taken back out are free to spend again. */}
+      {t.category.kind === "income" || t.taken_out ? "+" : "−"}
       {money(t.amount)}
     </span>
   );

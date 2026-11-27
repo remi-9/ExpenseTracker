@@ -266,6 +266,11 @@ export default async function AccountsPage({
                   Move money
                 </Link>
               )}
+              {picked.saved > 0 && !picked.account.is_savings && !picked.account.archived_at && (
+                <Link href={`/log?kind=saving&dir=out&acct=${picked.account.id}`} className="menu-item" data-sfx="page">
+                  Take out savings
+                </Link>
+              )}
               <Link href={`${back}&check=1`} scroll={false} className="menu-item" data-sfx="confirm">
                 Check balance
               </Link>

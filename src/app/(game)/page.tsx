@@ -247,6 +247,7 @@ export default async function Home({
             from="home"
             view={view}
             countsFor={savedCategory.kind === "income" && savedEntry ? payMonth(savedEntry.occurred_on) : undefined}
+            takenOut={!!savedEntry?.taken_out}
           />
         )}
 

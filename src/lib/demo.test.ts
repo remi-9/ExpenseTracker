@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { decodeEdits, encodeEdits, NO_EDITS, type DemoEdits } from "./demo";
+import { decodeEdits, demoCategories, demoTotals, encodeEdits, NO_EDITS, type DemoEdits } from "./demo";
 
 const edits: DemoEdits = {
   added: [
@@ -14,6 +14,12 @@ const edits: DemoEdits = {
 describe("the demo cookie", () => {
   test("round-trips every edit", () => {
     expect(decodeEdits(encodeEdits(edits))).toEqual(edits);
+  });
+
+  test("keeps a take-out as a take-out", () => {
+    const out = { ...edits.added[1], id: "mine-out", amount: 1500, to_account_id: null, bill_id: null, taken_out: true };
+    const read = decodeEdits(encodeEdits({ ...NO_EDITS, added: [out] })).added[0];
+    expect([read.amount, read.taken_out]).toEqual([1500, true]);
   });
 
   test("reads nothing from an empty or broken cookie", () => {
@@ -31,5 +37,14 @@ describe("the demo cookie", () => {
       })),
     };
     expect(encodeURIComponent(encodeEdits(full)).length).toBeLessThan(3800);
+  });
+});
+
+describe("demo month totals", () => {
+  test("a take-out counts against the month's savings", () => {
+    const category = demoCategories.find((c) => c.id === "save")!;
+    const row = { ...edits.added[1], category };
+    const totals = demoTotals([row, { ...row, id: "out", amount: 3000, taken_out: true }]);
+    expect(totals).toEqual([{ month: "2026-11-01", category_id: "save", kind: "saving", total: 5000, entries: 2 }]);
   });
 });

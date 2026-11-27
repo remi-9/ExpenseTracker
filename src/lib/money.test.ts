@@ -17,6 +17,7 @@ import {
   netByAccount,
   savedByAccount,
   splitBalance,
+  takeOutProblem,
   totalSplit,
 } from "./money";
 import type { Account, Bill, Kind } from "./types";
@@ -477,5 +478,30 @@ describe("saved and free to spend", () => {
     const splits = accountSplits(accountBalances([account("a", 100)], new Map()), new Map([["a", 30]]));
     const [row] = accountHealth(splits, [entry("expense", 100, "a")]);
     expect([row.ratio, row.saved, row.free]).toEqual([0.5, 30, 70]);
+  });
+
+  test("a month's saved figure is what was put in less what was taken out", () => {
+    const month = accountMonth("a", [{ ...entry("saving", 500, "a"), category_id: "s" }, { ...takeOut(120, "a"), category_id: "s" }], []);
+    expect(month.saved).toBe(380);
+  });
+
+  test("a take-out within what is saved is fine", () => {
+    expect(takeOutProblem(300, account("a"), 300)).toBeNull();
+  });
+
+  test("a take-out larger than what is saved says how much there is", () => {
+    expect(takeOutProblem(301, account("a"), 300)).toBe("Only ₱300 is saved in a.");
+  });
+
+  test("a take-out from an account with nothing saved says so", () => {
+    expect(takeOutProblem(50, account("a"), 0)).toBe("Nothing is saved in a.");
+  });
+
+  test("a savings account is emptied by moving money, not by a take-out", () => {
+    expect(takeOutProblem(50, account("s", 0, { is_savings: true }), 0)).toBe("s is a savings account: use Move to take money out of it.");
+  });
+
+  test("a take-out has to name its account", () => {
+    expect(takeOutProblem(50, undefined, 0)).toBe("Pick the account the savings are in.");
   });
 });

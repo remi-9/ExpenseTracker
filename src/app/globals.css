@@ -1737,6 +1737,10 @@ a.pc-cell:focus-visible,
 .entry-form:has(input[name="kind"][value="saving"]:checked) .kind-cats[data-kind="saving"] {
   display: block;
 }
+/* Savings taken out stay in their account, so there is nowhere to move them to. */
+.entry-form:has(input[name="direction"][value="out"]:checked) .kind-cats.moved-to {
+  display: none;
+}
 /* The date field appears only when "Another day" is chosen. */
 .when-date {
   display: none;

@@ -108,7 +108,8 @@ export function getPlayer(totals: MonthTotal[]): Player {
     entries += t.entries;
     if (t.kind === "saving") saved += t.total;
   }
-  return playerAt(entries * XP_PER_ENTRY + Math.floor(saved / PESOS_PER_SAVING_XP), entries, saved);
+  // Money taken back out is no longer saved, so its XP goes too; never below none.
+  return playerAt(entries * XP_PER_ENTRY + Math.floor(Math.max(0, saved) / PESOS_PER_SAVING_XP), entries, saved);
 }
 
 function playerAt(xp: number, entries: number, saved: number): Player {
@@ -125,9 +126,9 @@ function playerAt(xp: number, entries: number, saved: number): Player {
   };
 }
 
-/** XP one entry is worth. */
-export const xpFor = (kind: Kind, amount: number) =>
-  XP_PER_ENTRY + (kind === "saving" ? Math.floor(amount / PESOS_PER_SAVING_XP) : 0);
+/** XP one entry is worth. Taking savings out earns the XP for logging and gives back the XP for saving it. */
+export const xpFor = (kind: Kind, amount: number, takenOut = false) =>
+  XP_PER_ENTRY + (kind === "saving" ? Math.floor(amount / PESOS_PER_SAVING_XP) * (takenOut ? -1 : 1) : 0);
 
 /** The same player with XP added (or removed, to see where they stood before an entry). */
 export const withXp = (p: Player, delta: number) => playerAt(Math.max(0, p.xp + delta), p.entries, p.saved);
@@ -152,9 +153,11 @@ export function getQuests(categories: Category[], totals: MonthTotal[], month: s
   return categories
     .filter((c) => c.monthly_target != null && c.kind !== "income" && !c.archived_at)
     .map((category) => {
-      const done = rows.find((t) => t.category_id === category.id)?.total ?? 0;
-      const target = category.monthly_target!;
       const saving = category.kind === "saving";
+      const total = rows.find((t) => t.category_id === category.id)?.total ?? 0;
+      // A month with more taken out of savings than put in has made no progress, not less than none.
+      const done = saving ? Math.max(0, total) : total;
+      const target = category.monthly_target!;
       return { category, done, target, saving, complete: saving ? done >= target : done <= target };
     });
 }

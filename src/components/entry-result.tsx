@@ -26,6 +26,7 @@ export function EntryResult({
   from,
   view,
   countsFor,
+  takenOut,
 }: {
   kind: Kind;
   amount: number;
@@ -45,15 +46,17 @@ export function EntryResult({
   view?: string;
   /** Income only: the month it counts for, when that is not the month it landed in (see payMonth). */
   countsFor?: string;
+  /** Savings only: the money was taken back out. */
+  takenOut?: boolean;
 }) {
   const current = summarizeMonth(totals, month, opening);
   const player = getPlayer(totals);
-  const gain = xpFor(kind, amount);
+  const gain = xpFor(kind, amount, takenOut);
 
   // The totals already include this entry; take it off to see where things stood before.
   // Pay brought forward is not in this month's totals at all, so nothing here moved.
   const early = kind === "income" && !!countsFor && countsFor !== month;
-  const before = early ? current : withEntry(current, kind, -amount);
+  const before = early ? current : withEntry(current, kind, takenOut ? amount : -amount);
   const after = current;
   const levelBefore = withXp(player, -gain).level;
   const levelAfter = player.level;
@@ -62,7 +65,7 @@ export function EntryResult({
   const now = partnerAt(partnerId, levelAfter, names);
   const name = was?.name ?? "Your partner";
   const leveledUp = levelAfter > levelBefore;
-  const evolved = was && now && was.dex !== now.dex;
+  const evolved = leveledUp && was && now && was.dex !== now.dex;
 
   const lines: string[] = [];
   if (kind === "expense") {
@@ -79,10 +82,15 @@ export function EntryResult({
     lines.push(`${money(amount)} came in. It counts as pay for ${monthLabel(countsFor)}.`);
   } else if (kind === "income") {
     lines.push(`${name} recovered ${money(amount)} HP!`);
+  } else if (takenOut) {
+    lines.push(`${money(amount)} was taken out of the PC. It is free to spend again.`);
+    if (after.income > 0) lines.push(`${name} has ${money(Math.max(0, after.remaining))} HP left.`);
   } else {
     lines.push(`${money(amount)} was stored safely in the PC.`);
   }
-  lines.push(leveledUp ? `${name} gained ${gain} XP and grew to Lv ${levelAfter}!` : `${name} gained ${gain} XP.`);
+  // Taking savings out gives back the XP that saving them earned.
+  if (gain < 0) lines.push(levelAfter < levelBefore ? `${name} lost ${-gain} XP and is back at Lv ${levelAfter}.` : `${name} lost ${-gain} XP.`);
+  else lines.push(leveledUp ? `${name} gained ${gain} XP and grew to Lv ${levelAfter}!` : `${name} gained ${gain} XP.`);
   if (evolved) lines.push(`What? ${was.name} is evolving!`, `Congratulations! ${was.name} evolved into ${now.name}!`);
 
   const hp = walletHp(after);

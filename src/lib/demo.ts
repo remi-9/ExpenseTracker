@@ -119,12 +119,14 @@ const esc = (text: string | null) => (text ?? "").replace(/[%~!*]/g, (c) => `%${
 const unesc = (text: string) => text.replace(/%([0-9a-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 
 const entryFields = (e: DemoEntry) =>
-  [e.id, e.category_id, e.amount, e.occurred_on, e.account_id ?? "", e.to_account_id ?? "", e.bill_id ?? "", esc(e.note)];
+  [e.id, e.category_id, e.taken_out ? -e.amount : e.amount, e.occurred_on, e.account_id ?? "", e.to_account_id ?? "", e.bill_id ?? "", esc(e.note)];
 const transferFields = (t: Transfer) => [t.id, t.from_account, t.to_account, t.amount, t.occurred_on, esc(t.note)];
 const readEntry = ([id, category_id, amount, occurred_on, account_id, to_account_id, bill_id, note]: string[]): DemoEntry => ({
   id,
   category_id,
-  amount: Number(amount),
+  amount: Math.abs(Number(amount)),
+  // A take-out is written as an amount below zero, which keeps the cookie the same size.
+  ...(Number(amount) < 0 ? { taken_out: true } : {}),
   occurred_on,
   note: note ? unesc(note) : null,
   account_id: account_id || null,
@@ -205,7 +207,7 @@ export function demoTotals(transactions: Transaction[]): MonthTotal[] {
     const month = `${t.occurred_on.slice(0, 7)}-01`;
     const key = `${month}|${t.category_id}`;
     const row = map.get(key) ?? { month, category_id: t.category_id, kind: t.category.kind, total: 0, entries: 0 };
-    row.total += t.amount;
+    row.total += t.taken_out ? -t.amount : t.amount;
     row.entries += 1;
     map.set(key, row);
   }

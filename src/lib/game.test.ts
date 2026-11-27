@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { BillStatus } from "./money";
-import { BADGES, bestMonth, getChallenges, getPlayer, LOG_DAYS, payMonth, summarizeMonth, withLatePay } from "./game";
+import { BADGES, bestMonth, getChallenges, getPlayer, getQuests, LOG_DAYS, payMonth, summarizeMonth, withLatePay, xpFor } from "./game";
 import type { Kind, MonthTotal } from "./types";
 
 const total = (month: string, kind: Kind, amount: number, entries = 1, category_id: string = kind): MonthTotal => ({
@@ -116,5 +116,33 @@ describe("getChallenges", () => {
     expect(less(800, false)).toMatchObject({ complete: false, status: "On track", lowerIsBetter: true });
     expect(less(800, true)).toMatchObject({ complete: true, status: "Complete!" });
     expect(less(1200, true)).toMatchObject({ complete: false, status: "Over" });
+  });
+});
+
+describe("taking money out of savings", () => {
+  const fund = { id: "fund", name: "Fund", kind: "saving" as const, icon: "x", monthly_target: 5000, sort_order: 0, archived_at: null };
+
+  test("a month with more taken out than put in shows no progress on its goal, not less than none", () => {
+    const [quest] = getQuests([fund], [total("2026-11", "saving", -2000, 1, "fund")], "2026-11");
+    expect([quest.done, quest.complete]).toEqual([0, false]);
+  });
+
+  test("a take-out gives the month its money back", () => {
+    const month = summarizeMonth([total("2026-11", "income", 10_000), total("2026-11", "saving", -2000)], "2026-11");
+    expect(month.remaining).toBe(12_000);
+  });
+
+  test("savings XP follows what is still saved", () => {
+    const player = getPlayer([total("2026-10", "saving", 5000), total("2026-11", "saving", -2000)]);
+    expect([player.saved, player.xp]).toEqual([3000, 2 * 10 + 30]);
+  });
+
+  test("XP never counts savings below zero", () => {
+    expect(getPlayer([total("2026-11", "saving", -2000)]).xp).toBe(10);
+  });
+
+  test("a take-out earns the XP for logging and gives back the XP for saving", () => {
+    expect(xpFor("saving", 2000)).toBe(30);
+    expect(xpFor("saving", 2000, true)).toBe(-10);
   });
 });

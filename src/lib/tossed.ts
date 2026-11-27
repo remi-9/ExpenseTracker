@@ -24,6 +24,7 @@ export const entryRow = (t: Transaction): DemoEntry => ({
   account_id: t.account_id,
   to_account_id: t.to_account_id,
   bill_id: t.bill_id,
+  ...(t.taken_out ? { taken_out: true } : {}),
 });
 
 /** What is still kept, newest toss first. */

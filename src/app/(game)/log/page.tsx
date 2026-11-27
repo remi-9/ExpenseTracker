@@ -58,6 +58,8 @@ export default async function LogPage({
     m?: string;
     /** Kept from the last save, so the next entry starts where you left off. */
     kind?: string;
+    /** "out" opens the savings form on Take out. */
+    dir?: string;
     cat?: string;
     acct?: string;
     /** Set by a save: the amount and id of the entry, to play its result. */
@@ -147,6 +149,7 @@ export default async function LogPage({
     const picked = editing?.category_id ?? params.cat;
     // Accounts still in use, plus the one an old entry being edited sits in.
     const usable = accounts.filter((a) => !a.archived_at || a.id === editing?.account_id || a.id === editing?.to_account_id);
+    const takingOut = editing ? !!editing.taken_out : params.dir === "out";
     const pickedAccount = editing?.account_id ?? usable.find((a) => a.id === params.acct)?.id ?? usable[0]?.id;
     return (
       <form
@@ -241,8 +244,23 @@ export default async function LogPage({
           </fieldset>
         )}
 
+        {/* Savings go in or come back out. Taking out frees the money in the account it is saved in. */}
+        <fieldset className="kind-cats" data-kind="saving">
+          <legend className="mb-1">Which way?</legend>
+          <div className="flex flex-wrap">
+            <label className="chip">
+              <input type="radio" name="direction" value="in" defaultChecked={!takingOut} />
+              Put in
+            </label>
+            <label className="chip">
+              <input type="radio" name="direction" value="out" defaultChecked={takingOut} />
+              Take out
+            </label>
+          </div>
+        </fieldset>
+
         {usable.length > 1 && (
-          <fieldset className="kind-cats" data-kind="saving">
+          <fieldset className="kind-cats moved-to" data-kind="saving">
             <legend className="mb-1">Moved to</legend>
             <div className="flex flex-wrap">
               <label className="chip">
@@ -481,6 +499,7 @@ export default async function LogPage({
           names={names}
           entryId={params.id}
           countsFor={savedCategory.kind === "income" && savedEntry ? payMonth(savedEntry.occurred_on) : undefined}
+          takenOut={!!savedEntry?.taken_out}
         />
       )}
 
@@ -554,10 +573,13 @@ export default async function LogPage({
                   {accounts.length > 1 && <span className="card-account">{accountName(t.account_id)}</span>}
                   <CategoryIcon icon={t.category.icon} size={48} />
                   <span className="card-amount">
-                    {t.category.kind === "income" ? "+" : "−"}
+                    {t.category.kind === "income" || t.taken_out ? "+" : "−"}
                     {money(t.amount)}
                   </span>
-                  <span className="card-name">{t.category.name}</span>
+                  <span className="card-name">
+                    {t.category.name}
+                    {t.taken_out && " (taken out)"}
+                  </span>
                   <span className="card-note">{t.note ?? " "}</span>
                 </Link>
               </li>

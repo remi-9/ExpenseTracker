@@ -15,11 +15,12 @@ import {
   getCategories,
   getDemoEdits,
   getMonthTotals,
+  getSavings,
   getTeam,
 } from "./data";
 import { DEMO_LIMIT, DEMO_TRANSFER_LIMIT, demoTransactions, encodeEdits, type DemoEdits } from "./demo";
 import { PATTERNS, TONES } from "./backdrop";
-import { balanceGap, balanceOn, dueDate } from "./money";
+import { balanceGap, balanceOn, dueDate, savedByAccount, takeOutProblem } from "./money";
 import { FRAMES, SPEEDS } from "./options";
 import { DEFAULT_ICON, MAX_DEX, PARTNERS, PRESETS, TRAINERS } from "./partners";
 import type { Run, RunSummary } from "./run";
@@ -50,7 +51,13 @@ type Entry = {
   account_id: string | null;
   to_account_id: string | null;
   bill_id: string | null;
+  /** Savings only: money taken back out. */
+  taken_out?: boolean;
 };
+
+/** What a database from before migration 0005 says when it is sent a column it does not have. */
+const NO_SUCH_COLUMN = "PGRST204";
+const NEEDS_0005 = "Taking savings out needs the database update in supabase/migrations/0005_saved.sql.";
 
 const writeDemo = async (edits: DemoEdits) =>
   (await cookies()).set("demo", encodeEdits(edits), { maxAge: YEAR, sameSite: "lax" });
@@ -58,8 +65,11 @@ const writeDemo = async (edits: DemoEdits) =>
 /** Home, on the account being looked at (`a` is an account id, or "all"). */
 const homePath = (view: string) => (view ? `/?a=${encodeURIComponent(view)}` : "/");
 
-/** Reads the entry form. Sends the user back with a message if something is missing. */
-async function readEntry(form: FormData, back: string): Promise<Entry> {
+/**
+ * Reads the entry form. Sends the user back with a message if something is missing.
+ * `editingId` is the entry being changed, which does not count against its own take-out.
+ */
+async function readEntry(form: FormData, back: string, editingId?: string): Promise<Entry> {
   const kind = text(form, "kind");
   // The form has one list of categories per kind; the checked one for the chosen kind counts.
   const category_id = text(form, `category_${kind}`) || text(form, "category_id");
@@ -74,14 +84,26 @@ async function readEntry(form: FormData, back: string): Promise<Entry> {
   const account_id = text(form, "account") || null;
   // Savings can be moved to another account; anything else stays with the one account.
   const to = kind === "saving" ? text(form, "to_account") : "";
+  // Taking savings out: only from a savings category, and no more than is saved in that account.
+  const takenOut =
+    kind === "saving" &&
+    text(form, "direction") === "out" &&
+    (await getCategories()).find((c) => c.id === category_id)?.kind === "saving";
+  if (takenOut) {
+    const [accounts, savings] = await Promise.all([getAccounts(), getSavings()]);
+    const saved = savedByAccount(savings.filter((e) => e.id !== editingId)).get(account_id ?? "") ?? 0;
+    const problem = takeOutProblem(amount!, accounts.find((a) => a.id === account_id), saved);
+    if (problem) fail(back, problem);
+  }
   return {
     category_id,
     amount: amount!,
     occurred_on,
     note: text(form, "note") || null,
     account_id,
-    to_account_id: to && to !== account_id ? to : null,
+    to_account_id: !takenOut && to && to !== account_id ? to : null,
     bill_id: text(form, "bill_id") || null,
+    taken_out: takenOut,
   };
 }
 
@@ -94,8 +116,14 @@ async function insertEntry(entry: Entry, back: string): Promise<string> {
     return id;
   }
   const supabase = await createClient();
-  const { data, error } = await supabase.from("transactions").insert(entry).select("id").single();
-  if (error) fail(back, error.message);
+  // Only a take-out names the column, so everything else still saves before migration 0005.
+  const { taken_out, ...row } = entry;
+  const { data, error } = await supabase
+    .from("transactions")
+    .insert(taken_out ? entry : row)
+    .select("id")
+    .single();
+  if (error) fail(back, error.code === NO_SUCH_COLUMN ? NEEDS_0005 : error.message);
   revalidatePath("/", "layout");
   return data!.id as string;
 }
@@ -182,10 +210,15 @@ export async function payBill(form: FormData) {
 export async function updateTransaction(form: FormData) {
   const id = text(form, "id");
   const back = `/log?m=${text(form, "m")}&edit=${id}`;
-  const entry = await readEntry(form, back);
+  const entry = await readEntry(form, back, id);
   if (isSupabaseConfigured) {
     const supabase = await createClient();
-    const { error } = await supabase.from("transactions").update(entry).eq("id", id);
+    let { error } = await supabase.from("transactions").update(entry).eq("id", id);
+    // Before migration 0005 there is no such column, and nothing to turn back into money put in.
+    if (error?.code === NO_SUCH_COLUMN) {
+      if (entry.taken_out) fail(back, NEEDS_0005);
+      ({ error } = await supabase.from("transactions").update({ ...entry, taken_out: undefined }).eq("id", id));
+    }
     if (error) fail(back, error.message);
     revalidatePath("/", "layout");
   } else {

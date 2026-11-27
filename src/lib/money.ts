@@ -1,11 +1,11 @@
 // Accounts and bills: pure functions over rows, like game.ts. Nothing here is stored;
 // balances and bill states are worked out from entries, transfers and bills.
-import { dayLabel, shiftMonth } from "./format";
+import { dayLabel, money, shiftMonth } from "./format";
 import type { Account, Bill, Category, Kind, Transaction, Transfer } from "./types";
 
 // ---- Accounts ----------------------------------------------------------------------
 
-type Movement = Pick<Transaction, "amount" | "account_id" | "to_account_id"> & { category: { kind: Kind } };
+type Movement = Pick<Transaction, "amount" | "account_id" | "to_account_id" | "taken_out"> & { category: { kind: Kind } };
 
 /**
  * How much each account has gained or lost. Income adds, spending subtracts, and
@@ -61,13 +61,11 @@ export function accountHealth<B extends Balance>(balances: B[], monthEntries: Mo
 
 // ---- Saved and free to spend --------------------------------------------------------
 
-type SavingMove = Movement & { taken_out?: boolean };
-
 /**
  * What is set aside in each account: every savings entry kept there, in any month,
  * less what was taken back out. Savings moved to another account are saved in that one.
  */
-export function savedByAccount(entries: SavingMove[]): Map<string, number> {
+export function savedByAccount(entries: Movement[]): Map<string, number> {
   const centavos = new Map<string, number>();
   for (const e of entries) {
     if (e.category.kind !== "saving") continue;
@@ -96,6 +94,18 @@ export function splitBalance(balance: number, saved: number, isSavings = false):
   const kept = Math.max(0, saved);
   const dipped = round2(Math.max(0, kept - Math.max(0, balance)));
   return { holds: balance, saved: kept, free: dipped > 0 ? Math.min(0, balance) : round2(balance - kept), dipped };
+}
+
+/**
+ * Why a take-out cannot be logged, or null when it can. Money comes out of savings in
+ * the account it is saved in, and no more than is saved there.
+ */
+export function takeOutProblem(amount: number, account: Pick<Account, "name" | "is_savings"> | undefined, saved: number): string | null {
+  if (!account) return "Pick the account the savings are in.";
+  if (account.is_savings) return `${account.name} is a savings account: use Move to take money out of it.`;
+  if (saved <= 0) return `Nothing is saved in ${account.name}.`;
+  if (Math.round(amount * 100) > Math.round(saved * 100)) return `Only ${money(saved)} is saved in ${account.name}.`;
+  return null;
 }
 
 export type AccountSplit = Balance & Split;
@@ -144,7 +154,7 @@ export function accountMonth(
     const { kind } = e.category;
     if (accountId === null || e.account_id === accountId) {
       if (kind === "income") month.cameIn += e.amount;
-      else if (kind === "saving") month.saved += e.amount;
+      else if (kind === "saving") month.saved += e.taken_out ? -e.amount : e.amount;
       else {
         month.spent += e.amount;
         byCategory.set(e.category_id, (byCategory.get(e.category_id) ?? 0) + e.amount);

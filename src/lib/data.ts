@@ -67,7 +67,8 @@ async function loadMonthTotals(): Promise<MonthTotal[]> {
   );
 }
 
-const ENTRY_COLUMNS = "id, category_id, amount, occurred_on, note, account_id, to_account_id, bill_id, category:categories(name, kind, icon)";
+// Every column of the entry: `taken_out` is missing from a database older than migration 0005.
+const ENTRY_COLUMNS = "*, category:categories(name, kind, icon)";
 const asEntries = (rows: { amount: unknown }[]) =>
   rows.map((r) => ({ ...r, amount: Number(r.amount) })) as unknown as Transaction[];
 
@@ -235,7 +236,7 @@ async function loadAccountNet(): Promise<Map<string, number>> {
 }
 
 /** A savings entry, as far as working out what is saved where needs it. */
-export type SavingEntry = Pick<Transaction, "amount" | "occurred_on" | "account_id" | "to_account_id" | "taken_out"> & { category: { kind: "saving" } };
+export type SavingEntry = Pick<Transaction, "id" | "amount" | "occurred_on" | "account_id" | "to_account_id" | "taken_out"> & { category: { kind: "saving" } };
 
 /** Every savings entry ever logged: what is saved in an account builds up across months. */
 async function loadSavings(): Promise<SavingEntry[]> {
