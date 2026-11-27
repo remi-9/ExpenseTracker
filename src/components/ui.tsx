@@ -75,7 +75,8 @@ export function MonthPicker({ month, path }: { month: string; path: string }) {
   const href = (n: number) => `${path}?m=${shiftMonth(month, n)}`;
   return (
     <nav aria-label="Month" className="flex items-center justify-between gap-2">
-      <Link href={href(-1)} className="btn" aria-label="Previous month" data-sfx="page">
+      {/* The month before is fetched ahead, so stepping back to it does not wait for the server. */}
+      <Link href={href(-1)} prefetch className="btn" aria-label="Previous month" data-sfx="page">
         <LinkPending>◀</LinkPending>
       </Link>
       <h1 className="font-display text-center text-sm leading-relaxed">{monthLabel(month)}</h1>

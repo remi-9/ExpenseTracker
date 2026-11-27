@@ -995,6 +995,25 @@ button.party-slot:focus-visible {
 }
 
 /* ---- Movement between pages ------------------------------------------------ */
+/* Links nobody sees or reaches, there only so the main screens are fetched ahead (Prefetch in nav.tsx). */
+.ahead {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+/* All in the one visible pixel: a link clipped out of sight would not be fetched. */
+.ahead a {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+}
 .page-enter {
   animation: page-enter 0.12s steps(3, end) both;
 }

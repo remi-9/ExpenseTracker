@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Backdrop } from "@/components/backdrop";
 import { Logo } from "@/components/logo";
-import { Keys, LocationBanner, ScreenSwitcher, StartMenu, TabBar, ThemeToggle } from "@/components/nav";
+import { Keys, LocationBanner, Prefetch, ScreenSwitcher, StartMenu, TabBar, ThemeToggle } from "@/components/nav";
 import { SoundToggle } from "@/components/sound";
 import { Icon } from "@/components/sprite";
 import { signOut } from "@/lib/actions";
@@ -59,6 +59,7 @@ export default async function GameLayout({ children }: { children: React.ReactNo
       {/* These read the address to know which screen is showing, which needs a Suspense boundary. */}
       <Suspense>
         <Keys />
+        <Prefetch />
         <LocationBanner trainer={trainer} />
       </Suspense>
       <a href="#main" className="skip btn">

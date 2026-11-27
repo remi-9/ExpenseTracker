@@ -284,6 +284,27 @@ export function TabBar() {
   );
 }
 
+/** The screens fetched ahead of the tap: the ones money is looked at and logged on. */
+const AHEAD = ["/", "/log", "/accounts", "/bills"];
+
+/**
+ * Fetches the main screens in the background once a screen is showing, and again after
+ * each save (which changes the address and clears what the browser had kept), so that
+ * moving to one is not a trip to the server. Each is kept for a minute (staleTimes).
+ * A link fetches its whole screen ahead only when it is on screen, hence these unseen ones.
+ */
+export function Prefetch() {
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
+  return (
+    <div key={query} className="ahead" aria-hidden>
+      {AHEAD.filter((href) => href !== pathname).map((href) => (
+        <Link key={href} href={href} prefetch tabIndex={-1} data-sfx="none" />
+      ))}
+    </div>
+  );
+}
+
 /** Icon and label; the icon blinks while the screen is still loading. */
 function MenuFace({ icon, label }: { icon: IconName; label: string }) {
   const { pending } = useLinkStatus();
