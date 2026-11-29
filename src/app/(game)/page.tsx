@@ -59,6 +59,7 @@ import type { Account, Category, Kind } from "@/lib/types";
 const QUICK: { kind: Kind; label: string; title: string; account: string }[] = [
   { kind: "expense", label: "Spent", title: "Spent", account: "From" },
   { kind: "income", label: "Earned", title: "Earned", account: "Into" },
+  { kind: "saving", label: "Saved", title: "Savings", account: "Kept in" },
 ];
 const DONE: Record<string, string> = { moved: "Money moved.", restored: "Restored." };
 function moodFor(s: MonthSummary): Mood {
@@ -328,7 +329,7 @@ export default async function Home({
               </WhenView>
             ))}
             <ViewCheckLink />
-            <Link href="/battle" className="menu-item" data-sfx="confirm">
+            <Link href="/battle" className="menu-item home-battle" data-sfx="confirm">
               Battle
             </Link>
           </nav>
@@ -443,6 +444,22 @@ function QuickLog({
         <input name="amount" inputMode="decimal" autoComplete="off" required autoFocus data-autofocus placeholder="₱" className="field" />
       </label>
       <CategoryPicker name="category_id" choices={choices} picked={startOn} label="Category" />
+      {/* Savings go in, or come back out of the account they are kept in. Moving them elsewhere is on the full form. */}
+      {quick.kind === "saving" && (
+        <fieldset>
+          <legend>Which way?</legend>
+          <div className="flex flex-wrap">
+            <label className="chip">
+              <input type="radio" name="direction" value="in" defaultChecked />
+              Put in
+            </label>
+            <label className="chip">
+              <input type="radio" name="direction" value="out" />
+              Take out
+            </label>
+          </div>
+        </fieldset>
+      )}
       <label>
         What for?
         <NoteField hints={noteHints} />

@@ -2969,12 +2969,18 @@ dialog.popup::backdrop {
 .menu.commands.home-commands {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+/* Phones have Battle in the tab bar along the bottom, so the shortcuts leave it out and stay two rows of three. */
+@media (max-width: 639px) {
+  .home-commands .home-battle {
+    display: none;
+  }
+}
 .home-commands .menu-item {
   white-space: nowrap;
 }
 @media (min-width: 640px) {
   .menu.commands.home-commands {
-    grid-template-columns: repeat(6, auto);
+    grid-template-columns: repeat(7, auto);
     justify-content: space-between;
   }
 }
@@ -3310,7 +3316,7 @@ dialog.popup::backdrop {
     display: block;
   }
   .home-side .menu.commands.home-commands {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   /* The latest entries end where the scene ends, folded or not, whatever the account.
      The left column sets the height: the list takes no room of its own (contain: size)
