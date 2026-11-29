@@ -186,7 +186,7 @@ The Log screen (the Poké Mart) is built for speed, because logging is the thing
 - **After bills** on the Log screen is what is left of the month's income once the bills still to pay are set aside. Home mentions bills that are overdue or due this week.
 - **Import statement** on an account reads the statement or transaction history your bank or wallet lets you download, as a PDF or a CSV file. A PDF is opened in your browser, so the file and its password stay on your device. It finds the date, description, amount (or debit and credit) and balance columns by name, marks the lines you have already logged, and suggests what each new line is: a transfer when it names another of your accounts or is an ATM withdrawal, otherwise the category last used with that description. Lines you leave alone are not saved and show up again next time.
 - **Check balance** on an account compares what it really holds with what your entries add up to, for today or an earlier day, and logs the difference as one entry. After a statement import the two are compared for you.
-- **Import and export** live under Bag, Data: paste or choose a CSV file with `date`, `category` and `amount` columns (and optionally `note`, `account`, `kind`), check what it would bring in, then import. Export downloads every entry in the same shape.
+- **Import and export** live under Bag, Data: paste or choose a CSV file with `date`, `category` and `amount` columns (and optionally `note`, `account`, `kind`, and for savings `moved_to` and `taken_out`), check what it would bring in, then import. Export downloads every entry in the same shape, so an export imports back as it was.
 
 ## Data model
 

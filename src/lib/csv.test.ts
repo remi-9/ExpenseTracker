@@ -30,8 +30,9 @@ describe("planning an import", () => {
   const categories = [
     { id: "c1", name: "Food", kind: "expense" as const },
     { id: "c2", name: "Salary", kind: "income" as const },
+    { id: "c3", name: "Fund", kind: "saving" as const },
   ];
-  const accounts = [{ id: "a1", name: "Bank" }];
+  const accounts = [{ id: "a1", name: "Bank" }, { id: "a2", name: "Vault" }];
   const plan = (text: string) => planImport(parseCsv(text), categories, accounts);
 
   test("matches categories and accounts by name, whatever the case", () => {
@@ -86,5 +87,67 @@ describe("writing a CSV file", () => {
       ["2026-11-01", 'Rice, 5kg "premium"'],
     ];
     expect(parseCsv(toCsv(rows))).toEqual(rows);
+  });
+});
+
+describe("importing what the export wrote", () => {
+  const categories = [
+    { id: "c1", name: "Food", kind: "expense" as const },
+    { id: "c2", name: "Salary", kind: "income" as const },
+    { id: "c3", name: "Fund", kind: "saving" as const },
+  ];
+  const accounts = [{ id: "a1", name: "Bank" }, { id: "a2", name: "Vault" }];
+  const plan = (text: string) => planImport(parseCsv(text), categories, accounts);
+  test("reads back a take-out the export wrote", () => {
+    const { entries } = plan("date,kind,category,amount,note,account,moved_to,taken_out\n2026-11-10,saving,Fund,1500,,Bank,,yes");
+    expect(entries).toEqual([{ occurred_on: "2026-11-10", category: "Fund", amount: 1500, note: null, account: "Bank", taken_out: true }]);
+  });
+
+  test("reads back savings moved to another account", () => {
+    const { entries } = plan("date,category,amount,account,moved_to\n2026-11-02,Fund,8000,Bank,vault");
+    expect(entries).toEqual([{ occurred_on: "2026-11-02", category: "Fund", amount: 8000, note: null, account: "Bank", moved_to: "Vault" }]);
+  });
+
+  test("an account named only as where savings moved to is created", () => {
+    expect(plan("date,category,amount,account,moved_to\n2026-11-02,Fund,8000,Bank,Piggy").newAccounts).toEqual(["Piggy"]);
+  });
+
+  test("an empty taken_out cell is money put in, and moved_to counts only for savings", () => {
+    const { entries } = plan("date,category,amount,account,moved_to,taken_out\n2026-11-02,Fund,100,Bank,,\n2026-11-03,Food,50,Bank,Vault,");
+    expect(entries.map((e) => [e.taken_out, e.moved_to])).toEqual([
+      [undefined, undefined],
+      [undefined, undefined],
+    ]);
+  });
+
+  test("a take-out outside savings is skipped with a reason", () => {
+    const result = plan("date,category,amount,taken_out\n2026-11-03,Food,50,yes");
+    expect(result.entries).toEqual([]);
+    expect(result.skipped).toEqual([{ line: 2, why: "only savings can be taken out" }]);
+  });
+
+  test("a take-out stays in its account even if the line names somewhere to move it", () => {
+    const { entries } = plan("date,category,amount,account,moved_to,taken_out\n2026-11-03,Fund,50,Bank,Vault,yes");
+    expect(entries[0]).toEqual({ occurred_on: "2026-11-03", category: "Fund", amount: 50, note: null, account: "Bank", taken_out: true });
+  });
+
+  test("a new savings category named by a take-out takes its kind from the line", () => {
+    const result = plan("date,kind,category,amount,taken_out\n2026-11-03,saving,Trip fund,50,yes");
+    expect([result.newCategories, result.entries.length]).toEqual([[{ name: "Trip fund", kind: "saving" }], 1]);
+  });
+
+  test("an export of every kind of entry reads back the same", () => {
+    const rows = [
+      ["date", "kind", "category", "amount", "note", "account", "moved_to", "taken_out"],
+      ["2026-11-01", "income", "Salary", 48000, null, "Bank", null, null],
+      ["2026-11-02", "saving", "Fund", 8000, "Pay day", "Bank", "Vault", null],
+      ["2026-11-10", "saving", "Fund", 1500, null, "Vault", null, "yes"],
+    ];
+    const { entries } = plan(toCsv(rows));
+    expect(entries).toEqual([
+      { occurred_on: "2026-11-01", category: "Salary", amount: 48000, note: null, account: "Bank" },
+      { occurred_on: "2026-11-02", category: "Fund", amount: 8000, note: "Pay day", account: "Bank", moved_to: "Vault" },
+      { occurred_on: "2026-11-10", category: "Fund", amount: 1500, note: null, account: "Vault", taken_out: true },
+    ]);
   });
 });

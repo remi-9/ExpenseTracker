@@ -49,6 +49,10 @@ export type ImportEntry = {
   amount: number;
   note: string | null;
   account: string | null;
+  /** Savings only: the account the money was moved to, as the export writes it. */
+  moved_to?: string;
+  /** Savings only: money taken back out. */
+  taken_out?: true;
 };
 
 export type ImportPlan = {
@@ -69,6 +73,9 @@ function readDate(text: string): string | null {
   return date.toISOString().slice(0, 10);
 }
 
+/** A cell that says yes: the export writes "yes"; a spreadsheet may say true, y or 1. */
+const YES = /^(yes|y|true|1)$/i;
+
 const readKind = (text: string): Kind => {
   const t = text.trim().toLowerCase();
   return t.startsWith("inc") || t.startsWith("earn") ? "income" : t.startsWith("sav") ? "saving" : "expense";
@@ -76,7 +83,8 @@ const readKind = (text: string): Kind => {
 
 /**
  * Work out what an import would do, without doing it. The first row names the
- * columns: date, category and amount are needed; note, account and kind are optional.
+ * columns: date, category and amount are needed; note, account and kind are optional, and
+ * moved_to and taken_out read back what the export writes for savings.
  * Categories and accounts are matched by name; ones that do not exist are listed to be created.
  */
 export function planImport(
@@ -87,13 +95,14 @@ export function planImport(
   const plan: ImportPlan = { entries: [], newCategories: [], newAccounts: [], skipped: [] };
   const header = (rows[0] ?? []).map((h) => h.trim().toLowerCase());
   const col = (name: string) => header.indexOf(name);
-  const [date, category, amount, note, account, kind] = ["date", "category", "amount", "note", "account", "kind"].map(col);
+  const [date, category, amount, note, account, kind, movedTo, takenOut] = ["date", "category", "amount", "note", "account", "kind", "moved_to", "taken_out"].map(col);
   if (date < 0 || category < 0 || amount < 0) {
     return { ...plan, error: "The first row needs the columns date, category and amount." };
   }
 
   // Names as they are stored, looked up without regard to case.
   const categoryNames = new Map(categories.map((c) => [c.name.toLowerCase(), c.name]));
+  const kindOf = new Map(categories.map((c) => [c.name.toLowerCase(), c.kind]));
   const accountNames = new Map(accounts.map((a) => [a.name.toLowerCase(), a.name]));
   const cellOf = (row: string[], at: number) => (at >= 0 ? (row[at] ?? "").trim() : "");
 
@@ -106,21 +115,34 @@ export function planImport(
     if (!categoryName) return plan.skipped.push({ line, why: "there is no category" });
     if (value === null || value <= 0) return plan.skipped.push({ line, why: "the amount is not a number above zero" });
 
+    const entryKind = kindOf.get(categoryName.toLowerCase()) ?? readKind(cellOf(row, kind));
+    const out = YES.test(cellOf(row, takenOut));
+    if (out && entryKind !== "saving") return plan.skipped.push({ line, why: "only savings can be taken out" });
+
     if (!categoryNames.has(categoryName.toLowerCase())) {
       categoryNames.set(categoryName.toLowerCase(), categoryName);
-      plan.newCategories.push({ name: categoryName, kind: readKind(cellOf(row, kind)) });
+      kindOf.set(categoryName.toLowerCase(), entryKind);
+      plan.newCategories.push({ name: categoryName, kind: entryKind });
     }
+    /** An account by name, created when it is new. */
+    const accountFor = (name: string) => {
+      if (!accountNames.has(name.toLowerCase())) {
+        accountNames.set(name.toLowerCase(), name);
+        plan.newAccounts.push(name);
+      }
+      return accountNames.get(name.toLowerCase())!;
+    };
     const accountName = cellOf(row, account);
-    if (accountName && !accountNames.has(accountName.toLowerCase())) {
-      accountNames.set(accountName.toLowerCase(), accountName);
-      plan.newAccounts.push(accountName);
-    }
+    // Savings can be moved to another account; a take-out stays where it is.
+    const movedName = entryKind === "saving" && !out ? cellOf(row, movedTo) : "";
     plan.entries.push({
       occurred_on,
       category: categoryNames.get(categoryName.toLowerCase())!,
       amount: value,
       note: cellOf(row, note) || null,
-      account: accountName ? accountNames.get(accountName.toLowerCase())! : null,
+      account: accountName ? accountFor(accountName) : null,
+      ...(movedName ? { moved_to: accountFor(movedName) } : {}),
+      ...(out ? { taken_out: true as const } : {}),
     });
   });
   return plan;

@@ -530,17 +530,22 @@ export async function importCsv(_: ImportResult | null, form: FormData): Promise
   const categoryId = new Map(cats.data.map((c) => [c.name as string, c.id as string]));
   const accountId = new Map(accts.data.map((a) => [a.name as string, a.id as string]));
 
+  // Take-outs need migration 0005; a file without any still imports on an older database.
+  const anyOut = plan.entries.some((e) => e.taken_out);
   const rows = plan.entries.map((e) => ({
     category_id: categoryId.get(e.category)!,
     amount: e.amount,
     occurred_on: e.occurred_on,
     note: e.note,
     account_id: e.account ? (accountId.get(e.account) ?? null) : null,
+    to_account_id: e.moved_to ? (accountId.get(e.moved_to) ?? null) : null,
+    ...(anyOut ? { taken_out: !!e.taken_out } : {}),
   }));
   for (let at = 0; at < rows.length; at += 500) {
     const { error } = await supabase.from("transactions").insert(rows.slice(at, at + 500));
     if (error) {
-      return { ok: false, message: `Stopped after ${at} entries: ${error.message}`, skipped };
+      const why = error.code === NO_SUCH_COLUMN ? NEEDS_0005 : error.message;
+      return { ok: false, message: `Stopped after ${at} entries: ${why}`, skipped };
     }
   }
   revalidatePath("/", "layout");
