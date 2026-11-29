@@ -16,6 +16,7 @@ import { SubmitButton } from "@/components/submit";
 import { TossedNotice } from "@/components/tossed";
 import { Typewriter } from "@/components/typewriter";
 import { Bar, Dialog, EntryList, hpTone, MonthPicker, Panel } from "@/components/ui";
+import { Icon, type IconName } from "@/components/sprite";
 import { WildPokemon } from "@/components/wild";
 import { addTransaction } from "@/lib/actions";
 import {
@@ -56,10 +57,10 @@ import { startCategory } from "@/lib/picks";
 import type { Account, Category, Kind } from "@/lib/types";
 
 /** The quick-log pop-ups: what each asks, and where the money goes or comes from. */
-const QUICK: { kind: Kind; label: string; title: string; account: string }[] = [
-  { kind: "expense", label: "Spent", title: "Spent", account: "From" },
-  { kind: "income", label: "Earned", title: "Earned", account: "Into" },
-  { kind: "saving", label: "Saved", title: "Savings", account: "Kept in" },
+const QUICK: { kind: Kind; label: string; title: string; account: string; icon: IconName }[] = [
+  { kind: "expense", label: "Spent", title: "Spent", account: "From", icon: "spent" },
+  { kind: "income", label: "Earned", title: "Earned", account: "Into", icon: "earned" },
+  { kind: "saving", label: "Saved", title: "Savings", account: "Kept in", icon: "saved" },
 ];
 const DONE: Record<string, string> = { moved: "Money moved.", restored: "Restored." };
 function moodFor(s: MonthSummary): Mood {
@@ -292,9 +293,10 @@ export default async function Home({
         )}
         <div className="home-side">
           {/* The everyday jobs, one tap each. The log pop-ups start on the account being looked at. */}
+          {/* The everyday jobs as a grid of icons, two rows of three. Battle is in the menu and, on phones, the tab bar. */}
           <nav className="window menu commands home-commands" aria-label="Shortcuts" data-menu>
             {QUICK.map((quick) => (
-              <Popup key={quick.kind} label={quick.label} title={quick.title} size="small" className="menu-item" closeOnSubmit>
+              <Popup key={quick.kind} label={<Shortcut icon={quick.icon} label={quick.label} />} title={quick.title} size="small" className="menu-item" closeOnSubmit>
                 <QuickLog
                   key={params.t ?? "new"}
                   quick={quick}
@@ -308,14 +310,14 @@ export default async function Home({
               </Popup>
             ))}
             {usable.length > 1 && (
-              <Popup label="Move" title="Move money" size="small" className="menu-item" closeOnSubmit>
+              <Popup label={<Shortcut icon="move" label="Move" />} title="Move money" size="small" className="menu-item" closeOnSubmit>
                 <MoveForm key={params.t ?? "new"} accounts={usable.map(({ id, name }) => ({ id, name }))} />
               </Popup>
             )}
             {views.map((v) => (
               <WhenView key={v.id} view={v.id}>
                 <Popup
-                  label="Recent"
+                  label={<Shortcut icon="recent" label="Recent" />}
                   title={v.account ? `${v.account.name}: latest` : "Latest entries"}
                   className="menu-item"
                   footer={
@@ -329,9 +331,6 @@ export default async function Home({
               </WhenView>
             ))}
             <ViewCheckLink />
-            <Link href="/battle" className="menu-item home-battle" data-sfx="confirm">
-              Battle
-            </Link>
           </nav>
           {/* Wide windows only: the latest entries, which phones open from Recent. The
               panel ends where the scene does and the month's entries scroll inside it. */}
@@ -485,5 +484,15 @@ function QuickLog({
         </SubmitButton>
       </div>
     </form>
+  );
+}
+
+/** A shortcut's face on Home: its icon over its name. */
+function Shortcut({ icon, label }: { icon: IconName; label: string }) {
+  return (
+    <>
+      <Icon name={icon} size={24} />
+      <span>{label}</span>
+    </>
   );
 }

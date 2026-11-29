@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
+import { Icon } from "./sprite";
 import { CategoryIcon } from "./ui";
 
 const Views = createContext<{ ids: string[]; fallback: string; param: string }>({ ids: [], fallback: "all", param: "a" });
@@ -91,7 +92,8 @@ export function ViewCheckLink() {
   const view = useAccountView();
   return (
     <Link href={view === "all" ? "/accounts" : `/accounts?a=${view}&check=1`} className="menu-item" data-sfx="confirm" title="Compare with what the bank shows">
-      Check
+      <Icon name="check" size={24} />
+      <span>Check</span>
     </Link>
   );
 }

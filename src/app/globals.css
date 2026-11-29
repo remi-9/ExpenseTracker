@@ -2966,22 +2966,42 @@ dialog.popup::backdrop {
 }
 
 /* Home's commands: one row of six on a wide screen, two rows of three on a phone. */
+/* Home's shortcuts: tiles with an icon over the name, two rows of three (one row of six
+   where the window is wide but the shortcuts sit under the account). */
 .menu.commands.home-commands {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-/* Phones have Battle in the tab bar along the bottom, so the shortcuts leave it out and stay two rows of three. */
-@media (max-width: 639px) {
-  .home-commands .home-battle {
-    display: none;
-  }
+  gap: 0.25rem;
 }
 .home-commands .menu-item {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.55rem 0.25rem 0.45rem;
+  text-align: center;
   white-space: nowrap;
+  border: 2px solid transparent;
+}
+.home-commands .menu-item::before {
+  display: none;
+}
+.home-commands .menu-item svg {
+  color: var(--muted);
+}
+.home-commands .menu-item:hover,
+.home-commands .menu-item:focus-visible {
+  background: color-mix(in srgb, var(--gold) 22%, transparent);
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+}
+.home-commands .menu-item:hover svg,
+.home-commands .menu-item:focus-visible svg {
+  color: currentColor;
+}
+.home-commands .menu-item:active {
+  transform: translateY(1px);
 }
 @media (min-width: 640px) {
   .menu.commands.home-commands {
-    grid-template-columns: repeat(7, auto);
-    justify-content: space-between;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
@@ -3316,7 +3336,7 @@ dialog.popup::backdrop {
     display: block;
   }
   .home-side .menu.commands.home-commands {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   /* The latest entries end where the scene ends, folded or not, whatever the account.
      The left column sets the height: the list takes no room of its own (contain: size)

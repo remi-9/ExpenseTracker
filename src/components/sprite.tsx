@@ -65,6 +65,13 @@ const ICONS = {
   pc: ["xxxxxxxx", "x......x", "x.xxxx.x", "x......x", "xxxxxxxx", "...xx...", "..xxxx..", "........"],
   map: ["xx.xx.xx", "x.x..x.x", "x.x..x.x", "x.x..x.x", "x.x..x.x", "x.x..x.x", "xx.xx.xx", "........"],
   menu: ["........", "xxxxxxxx", "........", "xxxxxxxx", "........", "xxxxxxxx", "........", "........"],
+  // Home's shortcuts: money out and in, set aside, moved, the latest entries, and a check against the bank.
+  spent: ["..xxxx..", ".x....x.", "x......x", "x.xxxx.x", "x.xxxx.x", "x......x", ".x....x.", "..xxxx.."],
+  earned: ["..xxxx..", ".x....x.", "x..xx..x", "x.xxxx.x", "x.xxxx.x", "x..xx..x", ".x....x.", "..xxxx.."],
+  saved: ["........", ".xxxxxx.", "x......x", ".xxxxxx.", "x......x", ".xxxxxx.", "x......x", ".xxxxxx."],
+  move: [".....x..", "xxxxxxx.", ".....x..", "........", "..x.....", ".xxxxxxx", "..x.....", "........"],
+  recent: ["..xxxx..", ".x....x.", "x..x...x", "x..x...x", "x..xxx.x", "x......x", ".x....x.", "..xxxx.."],
+  check: [".xxxx...", "x....x..", "x....x..", "x....x..", ".xxxx...", "....xx..", ".....xx.", "......xx"],
 };
 
 export type IconName = keyof typeof ICONS;
