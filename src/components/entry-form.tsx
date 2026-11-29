@@ -54,6 +54,13 @@ export function EntryForm({
   // Categories keep the order they have in Setup, so each stays where your hand expects it.
   // An entry being edited keeps its own category even if that has since been archived.
   const choices = (kind: Kind, keep?: string) => categories.filter((c) => c.kind === kind && (!c.archived_at || c.id === keep));
+  // "Toss this entry" swaps the edit pop-up for the toss question, keeping the filter and page shown.
+  const address = useSearchParams();
+  const tossQuery = new URLSearchParams(address);
+  tossQuery.delete("edit");
+  if (editing) tossQuery.set("del", editing.id);
+  if (!tossQuery.has("m")) tossQuery.set("m", month);
+  const tossHref = `/log?${tossQuery}`;
   const kind = editing?.category.kind ?? KINDS.find((k) => k.kind === start.kind)?.kind ?? "expense";
   const picked = editing?.category_id ?? start.cat;
   // Accounts still in use, plus the one an old entry being edited sits in.
@@ -217,7 +224,7 @@ export function EntryForm({
 
       {editing ? (
         <div className="popup-actions">
-          <PopupLink href={`/log?m=${month}&del=${editing.id}`} className="lead px-2 text-red underline" replace>
+          <PopupLink href={tossHref} className="lead px-2 text-red underline" replace>
             Toss this entry
           </PopupLink>
           <PopupCancel />
@@ -232,7 +239,10 @@ export function EntryForm({
   );
 }
 
-/** The pop-ups that change an entry (?edit=<id>) or ask before tossing one (?del=<id>). */
+/**
+ * The pop-ups that change an entry (?edit=<id>) or ask before tossing one (?del=<id>).
+ * Closing one only takes that off the address, so the filter and page shown stay.
+ */
 export function EntryPopups({
   entries,
   error,
@@ -246,11 +256,10 @@ export function EntryPopups({
   const query = useSearchParams();
   const editing = entries.find((t) => t.id === query.get("edit"));
   const tossing = entries.find((t) => t.id === query.get("del"));
-  const back = `/log?m=${form.month}`;
   return (
     <>
       {tossing && (
-        <ParamPopup param="del" title="Toss this entry?" size="small" closeHref={back}>
+        <ParamPopup param="del" title="Toss this entry?" size="small">
           <p role="alert">
             {tossing.note ?? tossing.category.name}, {money(tossing.amount)}, {dayLong(tossing.occurred_on)}.
           </p>
@@ -267,7 +276,7 @@ export function EntryPopups({
         </ParamPopup>
       )}
       {editing && !tossing && (
-        <ParamPopup param="edit" title="Edit entry" size="large" closeHref={back}>
+        <ParamPopup param="edit" title="Edit entry" size="large">
           {error?.entry === editing.id && (
             <p className="mb-3 text-red" role="alert">
               {error.message}

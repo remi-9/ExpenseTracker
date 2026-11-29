@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- tiny remote pixel sprite */
 import Link from "next/link";
 import { EntryResult } from "@/components/entry-result";
+import { EntryCards } from "@/components/entry-cards";
 import { EntryForm, EntryPopups } from "@/components/entry-form";
 import { ParamPopup, PopupLink } from "@/components/popup";
 import { PlayOnMount } from "@/components/sound";
@@ -23,20 +24,11 @@ import {
   getTransactions,
   searchTransactions,
 } from "@/lib/data";
-import { dayLabel, dayLong, money, parseMonth, shiftMonth, today } from "@/lib/format";
+import { money, parseMonth, shiftMonth, today } from "@/lib/format";
 import { getPlayer, payMonth, summarizeMonth, walletHp } from "@/lib/game";
 import { billsFor, dueLabel, leftAfterBills, openingTotal } from "@/lib/money";
 import { partnerAt, sprite } from "@/lib/partners";
-import type { Kind, Transaction } from "@/lib/types";
 
-/** Entry cards per page: three rows of four on a wide screen. */
-const PAGE_SIZE = 12;
-const FILTERS: { kind?: Kind; label: string }[] = [
-  { label: "All" },
-  { kind: "expense", label: "Spent" },
-  { kind: "income", label: "Earned" },
-  { kind: "saving", label: "Saved" },
-];
 
 const DONE: Record<string, string> = {
   updated: "Entry updated.",
@@ -106,8 +98,6 @@ export default async function LogPage({
   // What the entry form needs, for a new entry and for one being changed (entry-form.tsx).
   const formData = { categories, accounts, noteHints, recent, month, thisMonth };
 
-  const accountName = (id: string | null) => accounts.find((a) => a.id === id)?.name;
-
   // The month's bills, soonest first, with what is still to pay.
   const statuses = billsFor(month, bills, payments, today());
   const lastStatuses = billsFor(shiftMonth(month, -1), bills, lastPayments, today());
@@ -117,18 +107,6 @@ export default async function LogPage({
   // What has gone in today, as a reminder while you log.
   const todays = transactions.filter((t) => t.occurred_on === today());
   const spentToday = todays.filter((t) => t.category.kind === "expense").reduce((sum, t) => sum + t.amount, 0);
-
-  // Entries as cards, newest first: the month's, or a search across every month.
-  // Optionally one kind only, a page at a time.
-  const show = FILTERS.find((f) => f.kind === params.show)?.kind;
-  const listed = query ? found : transactions;
-  const shown = show ? listed.filter((t) => t.category.kind === show) : listed;
-  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
-  const page = Math.min(pages, Math.max(1, Number(params.p) || 1));
-  const cards = shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  // Pass null for "all kinds"; leave the kind out to keep the current filter.
-  const entriesHref = (p: number, kind: Kind | null | undefined = show) =>
-    `/log?m=${month}${query ? `&q=${encodeURIComponent(query)}` : ""}${kind ? `&show=${kind}` : ""}${p > 1 ? `&p=${p}` : ""}`;
 
   return (
     <>
@@ -283,121 +261,14 @@ export default async function LogPage({
 
       <MonthPicker month={month} path="/log" />
 
-      <Panel
-        title={query ? `Entries matching “${query}”` : "Entries"}
-        aside={
-          shown.length > 0 ? (
-            <span>
-              {(page - 1) * PAGE_SIZE + 1} to {Math.min(page * PAGE_SIZE, shown.length)} of {shown.length}
-            </span>
-          ) : undefined
-        }
-      >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-y-2">
-          <nav className="flex flex-wrap" aria-label="Show">
-            {FILTERS.map((f) => (
-              <Link
-                key={f.label}
-                href={entriesHref(1, f.kind ?? null)}
-                scroll={false}
-                className={`chip ${f.kind === show ? "chip-on" : ""}`}
-                aria-current={f.kind === show ? "true" : undefined}
-                data-sfx="chip"
-              >
-                {f.label}
-              </Link>
-            ))}
-          </nav>
-          {tossed.length > 0 && (
-            <PopupLink href={`/log?m=${month}&tossed=1`} className="chip">
-              Tossed ({tossed.length})
-            </PopupLink>
-          )}
-          {/* Searches every month, by note or category name. */}
-          <form action="/log" className="flex items-center" role="search">
-            <input type="hidden" name="m" value={month} />
-            <input name="q" type="search" defaultValue={query} placeholder="Search" aria-label="Search entries" className="field search" />
-            <button className="btn">Find</button>
-            {query && (
-              <Link href={`/log?m=${month}`} scroll={false} className="btn" data-sfx="page">
-                Clear
-              </Link>
-            )}
-          </form>
-        </div>
-
-        {cards.length === 0 ? (
-          <p className="text-muted">
-            {query
-              ? "Nothing matches. The search looks at notes and category names."
-              : transactions.length === 0
-                ? "No entries this month. Use the counter above to add the first one."
-                : "Nothing of this kind this month."}
-          </p>
-        ) : (
-          <ul className="cards">
-            {cards.map((t) => (
-              <li key={t.id}>
-                {/* An entry of the month shown opens in place; one found in another month goes there first. */}
-                <EntryCard entry={t} here={t.occurred_on.startsWith(month)}>
-                  <span className="card-date">
-                    {dayLabel(t.occurred_on)}
-                    {query && ` ${t.occurred_on.slice(0, 4)}`}
-                  </span>
-                  {accounts.length > 1 && <span className="card-account">{accountName(t.account_id)}</span>}
-                  <CategoryIcon icon={t.category.icon} size={48} />
-                  <span className="card-amount">
-                    {t.category.kind === "income" || t.taken_out ? "+" : "−"}
-                    {money(t.amount)}
-                  </span>
-                  <span className="card-name">
-                    {t.category.name}
-                    {t.taken_out && " (taken out)"}
-                  </span>
-                  <span className="card-note">{t.note ?? " "}</span>
-                </EntryCard>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {pages > 1 && (
-          <nav className="mt-3 flex items-center justify-center gap-2" aria-label="Pages">
-            {page > 1 ? (
-              <Link href={entriesHref(page - 1)} scroll={false} className="btn icon" aria-label="Previous page" data-sfx="page">
-                ◀
-              </Link>
-            ) : (
-              <span className="btn icon invisible">◀</span>
-            )}
-            <span className="font-display text-[0.65rem]">
-              Page {page} of {pages}
-            </span>
-            {page < pages ? (
-              <Link href={entriesHref(page + 1)} scroll={false} className="btn icon" aria-label="Next page" data-sfx="page">
-                ▶
-              </Link>
-            ) : (
-              <span className="btn icon invisible">▶</span>
-            )}
-          </nav>
-        )}
-      </Panel>
+      <EntryCards
+        listed={query ? found : transactions}
+        month={month}
+        query={query}
+        monthEntries={transactions.length}
+        tossedCount={tossed.length}
+        accounts={accounts.map(({ id, name }) => ({ id, name }))}
+      />
     </>
-  );
-}
-
-/** An entry card: a link that opens the entry to change it. */
-function EntryCard({ entry: t, here, children }: { entry: Transaction; here: boolean; children: React.ReactNode }) {
-  const href = `/log?m=${t.occurred_on.slice(0, 7)}&edit=${t.id}`;
-  const label = `Edit ${t.note ?? t.category.name}, ${money(t.amount)}, ${dayLong(t.occurred_on)}`;
-  return here ? (
-    <PopupLink href={href} className="card" kind={t.category.kind} label={label}>
-      {children}
-    </PopupLink>
-  ) : (
-    <Link href={href} className="card" data-kind={t.category.kind} aria-label={label}>
-      {children}
-    </Link>
   );
 }
