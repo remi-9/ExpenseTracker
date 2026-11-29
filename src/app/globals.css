@@ -2363,40 +2363,6 @@ legend > .kind-cats {
 .switcher-now {
   font-size: 0.6rem;
 }
-/* The place name that slides in when you arrive at a screen. */
-.location-banner {
-  position: fixed;
-  top: 0.5rem;
-  left: 0.5rem;
-  z-index: 20;
-  margin: 0;
-  padding: 0.35rem 0.9rem;
-  font-family: var(--font-display);
-  font-size: 0.6rem;
-  line-height: 1.8;
-  text-transform: uppercase;
-  pointer-events: none;
-  animation: banner 2.2s steps(12, end) forwards;
-}
-@keyframes banner {
-  0% {
-    transform: translateX(-110%);
-  }
-  12%,
-  82% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-110%);
-    visibility: hidden;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .location-banner {
-    display: none;
-  }
-}
-
 /* ---- Statement import: one line of the statement per row, with what it is --------- */
 .statement {
   max-height: 28rem;
@@ -3301,13 +3267,6 @@ dialog.popup::backdrop {
 /* Options: each row's buttons clear the next row's. */
 .option {
   padding-block: 0.3rem;
-}
-/* Phones: the screen name shows above the tab bar, not over the app name. */
-@media (max-width: 639px) {
-  .location-banner {
-    top: auto;
-    bottom: 5.5rem;
-  }
 }
 /* Home on a wide window: the account and the scene on the left, the jobs and the
    latest entries on the right. Narrower windows keep the order written in the page. */

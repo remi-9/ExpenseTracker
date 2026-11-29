@@ -243,20 +243,6 @@ export function ScreenSwitcher({ trainer }: { trainer: string }) {
   );
 }
 
-/**
- * The name of the place you have just arrived at, sliding in at the top of the
- * screen and away again, as when you walk into a new town. Re-keyed on every
- * screen change so the animation plays again; it needs no state of its own.
- */
-export function LocationBanner({ trainer }: { trainer: string }) {
-  const screen = SCREENS[useScreen()];
-  return (
-    <p key={screen.href} className="window location-banner" aria-hidden>
-      {screen.href === "/quests" ? `${trainer}'s card` : screen.name}
-    </p>
-  );
-}
-
 /** On phones, the screens used most as a bar of icons along the bottom, with the rest behind Menu. */
 export function TabBar() {
   const current = useScreen();

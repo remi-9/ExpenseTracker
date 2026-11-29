@@ -140,7 +140,7 @@ src/
     scene.tsx                Home scene: battle backdrops that fade from place to place
     backdrop.tsx             page backdrop: a colour layer and a generated pattern
     sound.tsx                sound toggle, click sounds, music
-    nav.tsx                  start menu, town map, screen switcher, location banner, phone tab bar, keyboard shortcuts
+    nav.tsx                  start menu, town map, screen switcher, phone tab bar, keyboard shortcuts
   app/
     (game)/template.tsx      short entrance animation on every tab change
     (game)/page.tsx          Home: scene, wallet HP, narration, quick log, accounts, pay split
