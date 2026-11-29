@@ -165,8 +165,8 @@ export function EntryAmount({ entry: t }: { entry: Transaction }) {
 }
 
 /**
- * A balance as one bar in two colours: what is free to spend, then what is saved.
- * Shows nothing when no part of the balance is saved.
+ * Under a balance: one bar in two colours, what is free to spend then what is saved,
+ * with each part named and its amount beneath. Shows nothing when no part is saved.
  */
 export function SplitBar({ split, savings }: { split: Split; savings?: boolean }) {
   if (split.saved <= 0) return null;
@@ -179,23 +179,26 @@ export function SplitBar({ split, savings }: { split: Split; savings?: boolean }
         {kept > 0 && <span className="stash-saved" style={{ flexGrow: kept }} />}
         {split.dipped > 0 && <span className="stash-dipped" style={{ flexGrow: split.dipped }} />}
       </div>
-      <p className="stash-legend">
-        {savings ? (
-          <span className="legend" style={{ "--tone": "var(--c7)" } as CSSProperties}>
-            Savings account: all of it is saved
-          </span>
-        ) : (
-          <>
-            <span className="legend" style={{ "--tone": "var(--green)" } as CSSProperties}>
-              Free <strong>{money(free)}</strong>
-            </span>
-            <span className="legend" style={{ "--tone": "var(--c7)" } as CSSProperties}>
-              Saved <strong>{money(split.saved)}</strong>
-            </span>
-            <span className="text-muted">Holds {money(split.holds)}</span>
-          </>
-        )}
-      </p>
+      {savings ? (
+        <p className="stash-note legend" style={{ "--tone": "var(--c7)" } as CSSProperties}>
+          Savings account: all of it is saved
+        </p>
+      ) : (
+        <dl className="stash-parts">
+          <div>
+            <dt className="legend" style={{ "--tone": "var(--green)" } as CSSProperties}>
+              Free to spend
+            </dt>
+            <dd>{money(free)}</dd>
+          </div>
+          <div>
+            <dt className="legend" style={{ "--tone": "var(--c7)" } as CSSProperties}>
+              Saved
+            </dt>
+            <dd>{money(split.saved)}</dd>
+          </div>
+        </dl>
+      )}
       {split.dipped > 0 && <p className="text-red">Dipped into savings by {money(split.dipped)}</p>}
     </div>
   );

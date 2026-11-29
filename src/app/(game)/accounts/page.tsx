@@ -193,10 +193,8 @@ export default async function AccountsPage({
         <div className="account-head">
           <CategoryIcon icon={picked.account.icon} size={48} />
           <div className="min-w-0 flex-1">
-            {picked.saved > 0 && <p className="glance-label">{picked.account.is_savings ? "Saved" : "Free to spend"}</p>}
-            <p className={`account-balance ${picked.balance < 0 ? "text-red" : ""}`}>
-              {money(picked.account.is_savings ? picked.saved : picked.free)}
-            </p>
+            {picked.saved > 0 && <p className="glance-label">Balance</p>}
+            <p className={`account-balance ${picked.balance < 0 ? "text-red" : ""}`}>{money(picked.balance)}</p>
             {/* With money set aside, the bar is the split; the party slot above keeps the month's HP. */}
             {picked.saved > 0 ? (
               <SplitBar split={picked} savings={picked.account.is_savings} />
@@ -455,7 +453,7 @@ export default async function AccountsPage({
         title="Pokémon"
         aside={
           <span>
-            {total.saved > 0 ? `${money(total.free)} free · ${money(total.saved)} saved` : `${money(total.holds)} in all`}
+            {money(total.holds)} in all{total.saved > 0 ? ` · ${money(total.free)} free` : ""}
           </span>
         }
       >

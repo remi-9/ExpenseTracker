@@ -2881,19 +2881,26 @@ dialog.popup::backdrop {
 .stash-dipped {
   background: repeating-linear-gradient(135deg, var(--red) 0 4px, transparent 4px 8px);
 }
-.stash-legend {
+/* Free on the left under the green, saved on the right under the purple. */
+.stash-parts {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 1rem;
-  line-height: 1.3;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
 }
-.stash-legend strong {
-  font-weight: 400;
-  color: var(--ink);
+.stash-parts > div:last-child {
+  text-align: right;
 }
-.stash-legend > .text-muted {
-  margin-left: auto;
+.stash-parts dt {
+  font-family: var(--font-display);
+  font-size: 0.55rem;
+  line-height: 1.8;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.stash-parts dd {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  line-height: 1.6;
 }
 .glance-graphs {
   display: grid;
@@ -3398,8 +3405,9 @@ dialog.popup::backdrop {
   font-size: 1.35rem;
   line-height: 1.3;
 }
+/* The ₱ sign rises above the figure's line box, so the label above it keeps its distance. */
 .account-head .glance-label {
-  margin-bottom: 0.2rem;
+  margin-bottom: 0.55rem;
 }
 /* This month in figures: three to a row, two on phones. */
 .account-figures {

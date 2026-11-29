@@ -22,7 +22,7 @@ export function Glance({
 }: {
   /** Every account together, not one of them. */
   all: boolean;
-  /** What it holds at the end of the last day shown, as saved money and money free to spend. */
+  /** What it holds at the end of the last day shown (the balance), and how that splits into free and saved. */
   split: Split;
   /** A savings account: all of it is saved. */
   savings: boolean;
@@ -44,8 +44,8 @@ export function Glance({
       <div className="glance-body">
         <div className="glance-top">
           <div>
-            <p className="glance-label">{savings ? "Saved" : split.saved > 0 ? "Free to spend" : "Balance"}</p>
-            <p className={`glance-big ${split.holds < 0 ? "text-red" : ""}`}>{money(savings ? split.saved : split.free)}</p>
+            <p className="glance-label">Balance</p>
+            <p className={`glance-big ${split.holds < 0 ? "text-red" : ""}`}>{money(split.holds)}</p>
           </div>
           <ul className="glance-figures">
             <li>

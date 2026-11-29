@@ -26,7 +26,7 @@ export function AccountParty({
 }) {
   return (
     <ul className={`account-party ${compact ? "compact" : ""}`}>
-      {rows.map(({ account, balance, ratio, saved, free, dipped }) => {
+      {rows.map(({ account, balance, ratio, saved, dipped }) => {
         const state = balance < 0 ? "out" : account.id === current ? "active" : "";
         const body = (
           <>
@@ -39,7 +39,7 @@ export function AccountParty({
                 <span className="hpbar" role="meter" aria-label={`${account.name}: share left after this month's spending`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ratio * 100)}>
                   <span style={{ width: `${ratio * 100}%`, background: `var(--${hpTone(ratio)})` }} />
                 </span>
-                {/* What can be spent, with what is set aside beside it. A savings account is all set aside. */}
+                {/* The balance, with what is set aside in it beside. A savings account is all set aside. */}
                 <span className="flex items-baseline justify-between gap-2 leading-none">
                   {saved > 0 && !compact ? (
                     <span className={`legend ${dipped > 0 ? "text-red" : "text-muted"}`} style={{ "--tone": "var(--c7)" } as CSSProperties}>
@@ -48,7 +48,7 @@ export function AccountParty({
                   ) : (
                     <span />
                   )}
-                  <span className={balance < 0 ? "text-red" : ""}>{money(account.is_savings ? saved : free)}</span>
+                  <span className={balance < 0 ? "text-red" : ""}>{money(balance)}</span>
                 </span>
               </span>
           </>
