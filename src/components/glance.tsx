@@ -1,7 +1,6 @@
 // Home's account view: one account at a time (or all of them), with what it holds,
 // what was spent and set aside from it this month, and two small graphs. The tabs
 // above it, and which account shows, are in account-view.tsx.
-import type { ReactNode } from "react";
 import { dayLabel, money } from "@/lib/format";
 import type { AccountMonth, Split } from "@/lib/money";
 import { DayLine, SpendBars } from "./charts";
@@ -35,56 +34,65 @@ export function Glance({
   /** The month's spending by category, largest first, already named. */
   went: { id: string; name: string; icon: string; total: number }[];
 }) {
-  const moved = figures.movedIn - figures.movedOut;
-  const moves: ReactNode[] = [`In ${money(figures.cameIn)}`];
-  if (!all && (figures.movedIn > 0 || figures.movedOut > 0)) moves.push(`Moved ${moved < 0 ? "out" : "in"} ${money(Math.abs(moved))}`);
   const last = days[days.length - 1];
+  // The month in four figures. Moving money between accounts only counts for one account.
+  const month: { label: string; value: number }[] = [
+    { label: "Came in", value: figures.cameIn },
+    { label: "Spent", value: figures.spent },
+    { label: "Saved", value: figures.saved },
+  ];
+  if (!all && (figures.movedIn > 0 || figures.movedOut > 0)) {
+    const moved = figures.movedIn - figures.movedOut;
+    month.push({ label: moved < 0 ? "Moved out" : "Moved in", value: Math.abs(moved) });
+  }
 
   return (
       <div className="glance-body">
-        <div className="glance-top">
-          <div>
-            <p className="glance-label">Balance</p>
-            <p className={`glance-big ${split.holds < 0 ? "text-red" : ""}`}>{money(split.holds)}</p>
-          </div>
-          <ul className="glance-figures">
-            <li>
-              <span className="legend text-muted" style={{ "--tone": "var(--c8)" } as React.CSSProperties}>
-                Spent this month
-              </span>
-              <strong>{money(figures.spent)}</strong>
-            </li>
-            <li>
-              <span className="legend text-muted" style={{ "--tone": "var(--c7)" } as React.CSSProperties}>
-                Saved this month
-              </span>
-              <strong>{money(figures.saved)}</strong>
-            </li>
-          </ul>
-        </div>
+        {/* What it holds, and how that splits into free and saved. */}
+        <section className="glance-balance" aria-label="Balance">
+          <p className="glance-label">Balance</p>
+          <p className={`glance-big ${split.holds < 0 ? "text-red" : ""}`}>{money(split.holds)}</p>
+          <SplitBar split={split} savings={savings} />
+        </section>
 
-        <SplitBar split={split} savings={savings} />
+        {/* The month so far. */}
+        <section className="glance-month" aria-label="This month">
+          <h3 className="glance-label">This month</h3>
+          <dl style={{ "--n": month.length } as React.CSSProperties}>
+            {month.map((m) => (
+              <div key={m.label}>
+                <dt>{m.label}</dt>
+                <dd>{money(m.value)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
 
         <div className="glance-graphs">
-          {last ? (
-            <figure>
-              <DayLine opening={opening} days={days} span={span} label="Balance at the end of each day of the month" />
-              <figcaption className="text-muted">
-                <span className="flex justify-between gap-2">
+          <figure>
+            <h3 className="glance-label">Day by day</h3>
+            {last ? (
+              <>
+                <DayLine opening={opening} days={days} span={span} label="Balance at the end of each day of the month" />
+                <figcaption className="flex justify-between gap-2 text-muted">
                   <span>Start {money(opening)}</span>
-                  <span>{dayLabel(last.date)}</span>
-                </span>
-                {moves.join(" · ")}
-              </figcaption>
-            </figure>
-          ) : (
-            <p className="text-muted">This month has not begun.</p>
-          )}
-          {went.length > 0 ? (
-            <SpendBars rows={went.slice(0, WENT).map((w) => ({ ...w, icon: <CategoryIcon icon={w.icon} size={24} /> }))} />
-          ) : (
-            <p className="text-muted">Nothing spent{all ? "" : " from here"} this month.</p>
-          )}
+                  <span>
+                    {dayLabel(last.date)} {money(last.balance)}
+                  </span>
+                </figcaption>
+              </>
+            ) : (
+              <p className="text-muted">This month has not begun.</p>
+            )}
+          </figure>
+          <div>
+            <h3 className="glance-label">Where it went</h3>
+            {went.length > 0 ? (
+              <SpendBars rows={went.slice(0, WENT).map((w) => ({ ...w, icon: <CategoryIcon icon={w.icon} size={24} /> }))} />
+            ) : (
+              <p className="text-muted">Nothing spent{all ? "" : " from here"} this month.</p>
+            )}
+          </div>
         </div>
       </div>
   );

@@ -150,9 +150,9 @@ export function SpendBars({ rows }: { rows: { id: string; name: string; icon?: R
     <ul className="spend-bars" aria-label="Where the spending went">
       {rows.map((r) => (
         <li key={r.id}>
-          <span className="min-w-0 break-words">
+          <span className="spend-name" title={r.name}>
             {r.icon}
-            {r.name}
+            <span>{r.name}</span>
           </span>
           <span className="spend-bar" aria-hidden>
             <span style={{ width: `${(r.total / peak) * 100}%` }} />

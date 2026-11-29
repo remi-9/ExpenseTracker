@@ -2814,49 +2814,55 @@ dialog.popup::backdrop {
   gap: 0.75rem;
   padding: 0.9rem 1rem 1rem;
 }
-/* A long balance pushes the two figures onto a row of their own instead of breaking in two. */
-.glance-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 0.25rem 1rem;
-  white-space: nowrap;
-}
 .glance-label {
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.4rem;
   font-family: var(--font-display);
-  font-size: 0.6rem;
+  font-size: 0.55rem;
+  font-weight: 400;
   line-height: 1.6;
   text-transform: uppercase;
   color: var(--muted);
 }
+/* The ₱ sign rises above the line, so the big figure keeps clear of its label. */
 .glance-big {
-  padding-top: 0.2rem;
+  padding-top: 0.35rem;
+  margin-bottom: 0.6rem;
   font-family: var(--font-display);
-  font-size: 1.25rem;
-  line-height: 1.5;
+  font-size: 1.4rem;
+  line-height: 1.4;
 }
-.glance-figures {
-  display: flex;
-  gap: 1.25rem;
+/* Sections of the card, each under a dotted rule. */
+.glance-month,
+.glance-graphs {
+  padding-top: 0.75rem;
+  border-top: 2px dotted color-mix(in srgb, var(--muted) 55%, transparent);
 }
-.glance-figures li {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+/* One row, however many figures there are (--n, three or four). */
+.glance-month dl {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+  gap: 0.35rem 0.75rem;
 }
-.glance-figures strong {
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-  font-weight: 400;
-  line-height: 1.8;
+.glance-month dt {
+  color: var(--muted);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+@media (max-width: 639px) {
+  .glance-month dl {
+    column-gap: 0.4rem;
+  }
+}
+.glance-month dd {
+  font-size: 1.2rem;
+  line-height: 1.15;
+  white-space: nowrap;
 }
 /* A balance in two colours: free to spend, then saved. Savings that were spent are hatched. */
 .stash {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.45rem;
 }
 .stash-bar {
   display: flex;
@@ -2891,16 +2897,23 @@ dialog.popup::backdrop {
   text-align: right;
 }
 .stash-parts dt {
+  display: inline-flex;
+  align-items: center;
   font-family: var(--font-display);
   font-size: 0.55rem;
-  line-height: 1.8;
+  line-height: 1.6;
   text-transform: uppercase;
   color: var(--muted);
 }
+.stash-parts dt::before {
+  width: 10px;
+  height: 10px;
+}
 .stash-parts dd {
+  padding-top: 0.3rem;
   font-family: var(--font-display);
-  font-size: 0.8rem;
-  line-height: 1.6;
+  font-size: 0.85rem;
+  line-height: 1.5;
 }
 .glance-graphs {
   display: grid;
@@ -2918,9 +2931,21 @@ dialog.popup::backdrop {
 }
 .spend-bars li {
   display: grid;
-  grid-template-columns: 6.5rem minmax(0, 1fr) 4.5rem;
+  grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) 5rem;
   align-items: center;
   gap: 0.6rem;
+}
+/* A category's icon and name stay on one line; a long name is cut short (its full name shows on hover). */
+.spend-name {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+.spend-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .spend-bars li > :last-child {
   text-align: right;
@@ -2939,22 +2964,6 @@ dialog.popup::backdrop {
     gap: 0.5rem;
     padding: 0.7rem 0.9rem 0.8rem;
   }
-  .glance-top {
-    column-gap: 0.5rem;
-  }
-  .glance-big {
-    font-size: 1.1rem;
-  }
-  .glance-figures {
-    flex-direction: column;
-    gap: 0;
-  }
-  .glance-figures li {
-    flex-direction: row;
-    align-items: baseline;
-    justify-content: flex-end;
-    gap: 0.6rem;
-  }
   .spend-bars li {
     line-height: 1.2;
   }
@@ -2965,10 +2974,10 @@ dialog.popup::backdrop {
     gap: 1.5rem;
   }
   .glance-big {
-    font-size: 1.6rem;
+    font-size: 1.75rem;
   }
-  .glance-figures strong {
-    font-size: 0.85rem;
+  .glance-month dd {
+    font-size: 1.35rem;
   }
 }
 
