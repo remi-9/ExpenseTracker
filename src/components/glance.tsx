@@ -50,13 +50,13 @@ export function Glance({
           <ul className="glance-figures">
             <li>
               <span className="legend text-muted" style={{ "--tone": "var(--c8)" } as React.CSSProperties}>
-                Spent
+                Spent this month
               </span>
               <strong>{money(figures.spent)}</strong>
             </li>
             <li>
               <span className="legend text-muted" style={{ "--tone": "var(--c7)" } as React.CSSProperties}>
-                Saved
+                Saved this month
               </span>
               <strong>{money(figures.saved)}</strong>
             </li>
