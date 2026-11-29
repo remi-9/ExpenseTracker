@@ -4,6 +4,27 @@ Versions are `major.minor.patch`. A round of new features raises the minor numbe
 a fix raises the patch. The number lives in `package.json` and each release is
 tagged `vX.Y.Z`.
 
+## 1.4.0 (2026-11-29)
+
+- Savings show inside each account. Home and the Pokemon screen lead with the
+  balance, with one bar split into what is free to spend and what is saved.
+  Saved is every savings entry kept in the account, across all months.
+- Savings can come back out: the savings forms ask Put in or Take out, up to
+  what is saved in that account. A take-out counts against its month.
+- An account can be marked as a savings account: all of it counts as saved.
+- Home has a Saved shortcut, and its shortcuts are six icon tiles. Battle
+  moved to the menu and the phone tab bar.
+- Home's account card reads top to bottom: balance, this month, then the
+  day by day graph and where the money went.
+- Much faster to move around. Account tabs, picking an account or a bill,
+  the pop-ups and Log's filters and pages answer in the browser without a trip
+  to the server. The main screens are fetched ahead, a visited screen is kept
+  for a minute, the login is checked without asking Supabase each time, and
+  sprites are kept by the browser.
+- Importing an export brings back take-outs and savings moved between accounts.
+- The screen name no longer slides in at the top left.
+- Database change: run `supabase/migrations/0005_saved.sql`.
+
 ## 1.3.0 (2026-11-27)
 
 - Music by the time of day: a route theme in the morning, a lo-fi cafe tune in
