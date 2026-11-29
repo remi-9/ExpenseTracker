@@ -6,6 +6,8 @@ const MUSIC = "/audio/pokemon-center.mp3";
 
 const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_MUSIC_SRC: existsSync(`public${MUSIC}`) ? MUSIC : "" },
+  // `next dev` would otherwise write an AGENTS.md of notes for AI coding tools into the repo.
+  agentRules: false,
   experimental: {
     // How long the browser keeps a screen, in seconds, before asking the server for it again:
     // `dynamic` for one you have been on, `static` for one fetched ahead of the tap (the main
