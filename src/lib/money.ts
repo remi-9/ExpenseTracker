@@ -284,19 +284,39 @@ export function daysBetween(from: string, to: string): number {
 
 export type BillPayment = { bill_id: string; occurred_on: string; amount: number };
 
+/** Days from a date to the bill's nearest due date, in that month or either side of it. */
+function daysToDue(bill: Bill, date: string): number {
+  const month = date.slice(0, 7);
+  const near = [shiftMonth(month, -1), month, shiftMonth(month, 1)].filter(
+    (m) => bill.cadence === "monthly" || bill.due_month === Number(m.slice(5)),
+  );
+  return Math.min(...near.map((m) => Math.abs(daysBetween(date, dueDate(bill, m)))));
+}
+
 /**
  * The entries that pay a bill. An entry pays the bill it names; one that names none,
- * such as pay logged with Earned, pays the bill whose category it is in, when exactly
- * one active bill uses that category. Savings taken out never pay a bill.
+ * such as pay logged with Earned, pays an active bill in its category. When several
+ * share the category, like pay that comes on the 15th and the last day, it is the one
+ * for the same amount if any, then the one falling due nearest the entry's date.
+ * Savings taken out never pay a bill.
  */
 export function billPayments(
   entries: Pick<Transaction, "bill_id" | "category_id" | "occurred_on" | "amount" | "taken_out">[],
   bills: Bill[],
 ): BillPayment[] {
-  const byCategory = new Map<string, string | null>();
-  for (const b of bills.filter((b) => !b.archived_at)) byCategory.set(b.category_id, byCategory.has(b.category_id) ? null : b.id);
+  const byCategory = new Map<string, Bill[]>();
+  for (const b of bills.filter((b) => !b.archived_at).sort((x, y) => x.due_day - y.due_day))
+    byCategory.set(b.category_id, [...(byCategory.get(b.category_id) ?? []), b]);
+  const pick = (e: (typeof entries)[number]): string | undefined => {
+    const all = byCategory.get(e.category_id) ?? [];
+    if (all.length <= 1) return all[0]?.id;
+    const same = all.filter((b) => b.amount === e.amount);
+    const fits = same.length > 0 ? same : all;
+    const nearest = fits.reduce((best, b) => (daysToDue(b, e.occurred_on) < daysToDue(best, e.occurred_on) ? b : best));
+    return Number.isFinite(daysToDue(nearest, e.occurred_on)) ? nearest.id : undefined;
+  };
   return entries.flatMap((e) => {
-    const bill_id = e.bill_id ?? (e.taken_out ? null : byCategory.get(e.category_id));
+    const bill_id = e.bill_id ?? (e.taken_out ? undefined : pick(e));
     return bill_id ? [{ bill_id, occurred_on: e.occurred_on, amount: e.amount }] : [];
   });
 }

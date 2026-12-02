@@ -183,8 +183,21 @@ describe("which entries pay a bill", () => {
     expect(billPayments([logged("food")], [bill("rent", 5)])).toEqual([]);
   });
 
-  test("a category two bills share is left for the entry to say which", () => {
-    expect(billPayments([logged("rent")], [bill("flat", 5), bill("garage", 10)])).toEqual([]);
+  test("pay that comes twice a month pays the bill falling due nearest to it", () => {
+    const pay = (id: string, due_day: number) => bill(id, due_day, { category_id: "salary", kind: "income", amount: null });
+    const bills = [pay("mid", 15), pay("end", 31)];
+    const on = (occurred_on: string) => billPayments([{ ...logged("salary"), occurred_on }], bills)[0]?.bill_id;
+    expect(on("2026-12-15")).toBe("mid");
+    expect(on("2026-12-14")).toBe("mid");
+    expect(on("2026-12-30")).toBe("end");
+    expect(on("2026-11-30")).toBe("end");
+    expect(on("2026-12-02")).toBe("end");
+  });
+
+  test("among bills sharing a category, one for the same amount comes first", () => {
+    const bills = [bill("music", 5, { category_id: "subs", amount: 549 }), bill("video", 20, { category_id: "subs", amount: 300 })];
+    expect(billPayments([{ ...logged("subs"), occurred_on: "2026-11-18", amount: 549 }], bills)[0].bill_id).toBe("music");
+    expect(billPayments([{ ...logged("subs"), occurred_on: "2026-11-06", amount: 300 }], bills)[0].bill_id).toBe("video");
   });
 
   test("archived bills are passed over when matching by category", () => {
