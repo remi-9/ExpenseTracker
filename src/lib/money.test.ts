@@ -14,6 +14,7 @@ import {
   dueLabel,
   gapCategory,
   leftAfterBills,
+  needsPaying,
   netByAccount,
   savedByAccount,
   splitBalance,
@@ -42,6 +43,7 @@ const bill = (id: string, due_day: number, over: Partial<Bill> = {}): Bill => ({
   id,
   name: id,
   category_id: "rent",
+  kind: "expense",
   account_id: null,
   amount: 1000,
   due_day,
@@ -155,6 +157,41 @@ describe("the month's bills", () => {
   test("every unpaid bill of a past month is overdue, and of a future month due later", () => {
     expect(billsFor("2026-10", [bill("x", 28)], [], today)[0].state).toBe("overdue");
     expect(billsFor("2026-12", [bill("x", 1)], [], today)[0].state).toBe("later");
+  });
+});
+
+describe("income on a schedule", () => {
+  const today = "2026-11-20";
+  const pay = (due_day: number) => bill("pay", due_day, { category_id: "salary", kind: "income" });
+  const status = (due_day: number, payments: ReturnType<typeof paid>[] = []) => billsFor("2026-11", [pay(due_day)], payments, today)[0];
+  const label = (due_day: number, payments: ReturnType<typeof paid>[] = []) => dueLabel(status(due_day, payments), today);
+
+  test("is expected until it arrives, never overdue", () => {
+    expect(status(5).state).toBe("expected");
+    expect(status(25).state).toBe("expected");
+    expect(billsFor("2026-10", [pay(5)], [], today)[0].state).toBe("expected");
+  });
+
+  test("reads as expected, not due", () => {
+    expect(label(5)).toBe("Not in yet, expected Nov 5");
+    expect(label(20)).toBe("Expected today");
+    expect(label(21)).toBe("Expected tomorrow");
+    expect(label(23)).toBe("Expected in 3 days");
+    expect(label(30)).toBe("Expected Nov 30");
+  });
+
+  test("is received, and never late", () => {
+    const late = status(1, [paid("pay", "2026-11-05")]);
+    expect(late).toMatchObject({ state: "paid", onTime: true });
+    expect(dueLabel(late, today)).toBe("Received Nov 5");
+  });
+
+  test("is not a bill that needs paying", () => {
+    expect(needsPaying(billsFor("2026-11", [pay(1), bill("rent", 19)], [], today)).map((s) => s.bill.id)).toEqual(["rent"]);
+  });
+
+  test("does not cost the Amulet Coin while it is still to come", () => {
+    expect(amuletEarned(billsFor("2026-11", [pay(1), bill("rent", 5)], [paid("rent", "2026-11-02")], today))).toBe(true);
   });
 });
 

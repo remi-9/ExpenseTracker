@@ -59,6 +59,8 @@ export type Bill = {
   id: string;
   name: string;
   category_id: string;
+  /** Its category's kind: an income bill is money expected in, not owed. */
+  kind: Kind;
   /** The account it is usually paid from (or into). */
   account_id: string | null;
   /** The usual amount, or null when it varies. */

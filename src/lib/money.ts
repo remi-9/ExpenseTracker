@@ -284,6 +284,7 @@ export function daysBetween(from: string, to: string): number {
 
 export type BillPayment = { bill_id: string; occurred_on: string; amount: number };
 
+
 /** A bill paid up to this many days before it falls due counts for that due date, not the one before. */
 const EARLY_DAYS = 10;
 const addDays = (date: string, days: number) => {
@@ -306,13 +307,13 @@ export type BillStatus = {
   bill: Bill;
   /** The due date in the month asked about. */
   due: string;
-  /** "soon" is due today or within a week. */
-  state: "paid" | "overdue" | "soon" | "later";
+  /** "soon" is due today or within a week. "expected" is income not in yet, which is never overdue. */
+  state: "paid" | "expected" | "overdue" | "soon" | "later";
   /** What has been paid towards this due date. */
   paid: number;
   /** The date of the first payment towards it. */
   paidOn: string | null;
-  /** Paid on or before the due date. */
+  /** Paid on or before the due date. Income that has arrived always is: it is not yours to be late with. */
   onTime: boolean;
 };
 
@@ -327,16 +328,24 @@ export function billsFor(month: string, bills: Bill[], payments: BillPayment[], 
       const paid = mine.reduce((sum, p) => sum + p.amount, 0);
       const paidOn = mine.map((p) => p.occurred_on).sort()[0] ?? null;
       const wait = daysBetween(today, due);
-      const state = paidOn ? "paid" : wait < 0 ? "overdue" : wait <= 7 ? "soon" : "later";
-      return { bill, due, state, paid, paidOn, onTime: !!paidOn && paidOn <= due };
+      const income = bill.kind === "income";
+      const state = paidOn ? "paid" : income ? "expected" : wait < 0 ? "overdue" : wait <= 7 ? "soon" : "later";
+      return { bill, due, state, paid, paidOn, onTime: !!paidOn && (income || paidOn <= due) };
     })
     .sort((a, b) => a.due.localeCompare(b.due) || a.bill.name.localeCompare(b.bill.name));
 }
 
-/** "Due in 3 days", "Overdue by 2 days", "Paid Nov 4". */
+/** "Due in 3 days", "Overdue by 2 days", "Paid Nov 4"; for income, "Expected in 3 days" or "Received Nov 4". */
 export function dueLabel(status: BillStatus, today: string): string {
-  if (status.paidOn) return `Paid ${dayLabel(status.paidOn)}`;
+  const income = status.bill.kind === "income";
+  if (status.paidOn) return `${income ? "Received" : "Paid"} ${dayLabel(status.paidOn)}`;
   const wait = daysBetween(today, status.due);
+  if (income) {
+    if (wait < 0) return `Not in yet, expected ${dayLabel(status.due)}`;
+    if (wait === 0) return "Expected today";
+    if (wait === 1) return "Expected tomorrow";
+    return wait <= 7 ? `Expected in ${wait} days` : `Expected ${dayLabel(status.due)}`;
+  }
   if (wait < 0) return `Overdue by ${-wait} ${wait === -1 ? "day" : "days"}`;
   if (wait === 0) return "Due today";
   if (wait === 1) return "Due tomorrow";

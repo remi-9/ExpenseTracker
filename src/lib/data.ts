@@ -316,11 +316,15 @@ async function loadBills(): Promise<Bill[]> {
   const rows = check(
     await supabase
       .from("bills")
-      .select("id, name, category_id, account_id, amount, due_day, cadence, due_month, archived_at")
+      .select("id, name, category_id, account_id, amount, due_day, cadence, due_month, archived_at, category:categories(kind)")
       .order("due_day")
       .order("name"),
   );
-  return rows.map((r) => ({ ...r, amount: r.amount == null ? null : Number(r.amount) })) as Bill[];
+  return rows.map(({ category, ...r }) => ({
+    ...r,
+    kind: (Array.isArray(category) ? category[0] : category)?.kind ?? "expense",
+    amount: r.amount == null ? null : Number(r.amount),
+  })) as Bill[];
 }
 
 /** Entries that pay a bill, for one month (YYYY-MM). */

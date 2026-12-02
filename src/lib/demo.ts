@@ -54,6 +54,7 @@ const bill = (id: string, name: string, category_id: string, amount: number | nu
   id,
   name,
   category_id,
+  kind: demoCategories.find((c) => c.id === category_id)?.kind ?? "expense",
   account_id,
   amount,
   due_day,
