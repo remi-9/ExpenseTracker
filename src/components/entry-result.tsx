@@ -8,10 +8,14 @@ import { money, monthLabel } from "@/lib/format";
 import { getPlayer, summarizeMonth, walletHp, withEntry, withXp, xpFor } from "@/lib/game";
 import { partnerAt, sprite } from "@/lib/partners";
 import type { Kind, MonthTotal } from "@/lib/types";
+import { AutoClose } from "./auto-close";
 import { PlayOnMount } from "./sound";
 import { SubmitButton } from "./submit";
 import { Typewriter } from "./typewriter";
 import { Bar, hpTone } from "./ui";
+
+/** The address parameters a save adds to show this result (afterSave in actions.ts). */
+const RESULT_PARAMS = ["kind", "cat", "saved", "id", "t", "acct"];
 
 export function EntryResult({
   kind,
@@ -95,7 +99,7 @@ export function EntryResult({
 
   const hp = walletHp(after);
   return (
-    <section className="box flex flex-col gap-3" aria-label="Entry result">
+    <AutoClose text={lines.join("\n")} drop={RESULT_PARAMS} label="Entry result" className="box flex flex-col gap-3">
       {now && was && (
         <div className="flex items-center gap-4">
           <div className="relative grid size-24 shrink-0 place-items-center">
@@ -149,6 +153,6 @@ export function EntryResult({
           ...(evolved ? (["evolve"] as const) : leveledUp ? (["levelUp"] as const) : []),
         ]}
       />
-    </section>
+    </AutoClose>
   );
 }

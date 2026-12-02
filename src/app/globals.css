@@ -1026,6 +1026,16 @@ button.party-slot:focus-visible {
 .blink {
   animation: blink 0.8s steps(2, start) infinite;
 }
+/* A box closing itself (auto-close.tsx): it fades in steps, like the rest of the screen. */
+.closing {
+  animation: close-fade 0.4s steps(4) forwards;
+  pointer-events: none;
+}
+@keyframes close-fade {
+  to {
+    opacity: 0;
+  }
+}
 @keyframes blink {
   to {
     visibility: hidden;
