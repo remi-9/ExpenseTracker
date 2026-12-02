@@ -4,6 +4,17 @@ Versions are `major.minor.patch`. A round of new features raises the minor numbe
 a fix raises the patch. The number lives in `package.json` and each release is
 tagged `vX.Y.Z`.
 
+## 1.4.2 (2026-12-03)
+
+- Pay that comes twice a month: make one bill for each pay day in the same
+  category, such as the 15th and the 31st. An entry logged with Earned pays
+  the one for the same amount, else the one falling due nearest its date.
+  The same goes for any bills that share a category.
+- The result after saving an entry fades out about eight seconds after its
+  text finishes. It stays while the pointer is over it or keyboard focus is
+  in it, so Edit and Undo are still there when wanted.
+- No database change.
+
 ## 1.4.1 (2026-12-03)
 
 - Pay or spending logged in a bill's category now marks that bill paid,
