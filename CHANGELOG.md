@@ -4,6 +4,18 @@ Versions are `major.minor.patch`. A round of new features raises the minor numbe
 a fix raises the patch. The number lives in `package.json` and each release is
 tagged `vX.Y.Z`.
 
+## 1.4.1 (2026-12-03)
+
+- Pay or spending logged in a bill's category now marks that bill paid,
+  whether it came from Earned, Spent or a statement import. Before, only
+  the Log or Pay button beside the bill did. Entries already logged count
+  too. A category shared by two bills still needs the button.
+- Bills for income no longer go overdue or late. Until the money is in
+  they read Expected (or Not in yet once the day has passed), they stay
+  out of the Bills due line on Home and the Amulet Coin, and then they
+  read Received.
+- No database change.
+
 ## 1.4.0 (2026-11-29)
 
 - Savings show inside each account. Home and the Pokemon screen lead with the
