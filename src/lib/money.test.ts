@@ -8,6 +8,7 @@ import {
   amuletEarned,
   balanceGap,
   balanceOn,
+  billPayments,
   billsFor,
   dailyBalances,
   dueDate,
@@ -157,6 +158,43 @@ describe("the month's bills", () => {
   test("every unpaid bill of a past month is overdue, and of a future month due later", () => {
     expect(billsFor("2026-10", [bill("x", 28)], [], today)[0].state).toBe("overdue");
     expect(billsFor("2026-12", [bill("x", 1)], [], today)[0].state).toBe("later");
+  });
+});
+
+describe("which entries pay a bill", () => {
+  const logged = (category_id: string, bill_id: string | null = null, over: { taken_out?: boolean } = {}) => ({
+    category_id,
+    bill_id,
+    occurred_on: "2026-11-04",
+    amount: 500,
+    ...over,
+  });
+
+  test("an entry that names a bill pays that bill", () => {
+    expect(billPayments([logged("food", "rent")], [bill("rent", 5)])).toEqual([{ bill_id: "rent", occurred_on: "2026-11-04", amount: 500 }]);
+  });
+
+  test("an entry logged in a bill's category pays it, without naming it", () => {
+    const pay = bill("pay", 5, { category_id: "salary", kind: "income" });
+    expect(billPayments([logged("salary")], [pay, bill("rent", 5)])).toEqual([{ bill_id: "pay", occurred_on: "2026-11-04", amount: 500 }]);
+  });
+
+  test("entries in a category no bill uses pay nothing", () => {
+    expect(billPayments([logged("food")], [bill("rent", 5)])).toEqual([]);
+  });
+
+  test("a category two bills share is left for the entry to say which", () => {
+    expect(billPayments([logged("rent")], [bill("flat", 5), bill("garage", 10)])).toEqual([]);
+  });
+
+  test("archived bills are passed over when matching by category", () => {
+    const bills = [bill("old", 5, { archived_at: "2026-01-01" }), bill("new", 5)];
+    expect(billPayments([logged("rent")], bills).map((p) => p.bill_id)).toEqual(["new"]);
+  });
+
+  test("savings taken out pay no bill", () => {
+    const fund = bill("fund", 5, { category_id: "save", kind: "saving" });
+    expect(billPayments([logged("save", null, { taken_out: true })], [fund])).toEqual([]);
   });
 });
 

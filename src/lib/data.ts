@@ -11,7 +11,7 @@ import { DEFAULT_TRAINER, MAX_DEX, TRAINERS } from "./partners";
 import { createClient } from "./supabase/server";
 import type { Run, RunSummary } from "./run";
 import { withLatePay } from "./game";
-import { netByAccount, type BillPayment } from "./money";
+import { billPayments, netByAccount, type BillPayment } from "./money";
 import { keptTossed, KEEP_DAYS, type Tossed } from "./tossed";
 import type { Account, Bill, Category, MonthTotal, Transaction, Transfer } from "./types";
 
@@ -327,11 +327,11 @@ async function loadBills(): Promise<Bill[]> {
   })) as Bill[];
 }
 
-/** Entries that pay a bill, for one month (YYYY-MM). */
+/** Entries that pay a bill, for one month (YYYY-MM): those naming one, and those in a bill's category (see billPayments). */
 async function loadBillPayments(month: string): Promise<BillPayment[]> {
   // A bill can be paid a few days before the month starts or after it ends (see billsFor).
-  const entries = (await Promise.all([-1, 0, 1].map((n) => getTransactions(shiftMonth(month, n))))).flat();
-  return entries.filter((t) => t.bill_id).map((t) => ({ bill_id: t.bill_id!, occurred_on: t.occurred_on, amount: t.amount }));
+  const [bills, ...months] = await Promise.all([getBills(), ...[-1, 0, 1].map((n) => getTransactions(shiftMonth(month, n)))]);
+  return billPayments(months.flat(), bills);
 }
 
 /**

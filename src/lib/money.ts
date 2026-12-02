@@ -284,6 +284,22 @@ export function daysBetween(from: string, to: string): number {
 
 export type BillPayment = { bill_id: string; occurred_on: string; amount: number };
 
+/**
+ * The entries that pay a bill. An entry pays the bill it names; one that names none,
+ * such as pay logged with Earned, pays the bill whose category it is in, when exactly
+ * one active bill uses that category. Savings taken out never pay a bill.
+ */
+export function billPayments(
+  entries: Pick<Transaction, "bill_id" | "category_id" | "occurred_on" | "amount" | "taken_out">[],
+  bills: Bill[],
+): BillPayment[] {
+  const byCategory = new Map<string, string | null>();
+  for (const b of bills.filter((b) => !b.archived_at)) byCategory.set(b.category_id, byCategory.has(b.category_id) ? null : b.id);
+  return entries.flatMap((e) => {
+    const bill_id = e.bill_id ?? (e.taken_out ? null : byCategory.get(e.category_id));
+    return bill_id ? [{ bill_id, occurred_on: e.occurred_on, amount: e.amount }] : [];
+  });
+}
 
 /** A bill paid up to this many days before it falls due counts for that due date, not the one before. */
 const EARLY_DAYS = 10;
