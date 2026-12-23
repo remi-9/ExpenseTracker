@@ -268,6 +268,12 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sky-rain,
+  .sky-stars,
+  .sky-flash,
+  .scene-walker,
+  .scene-treat,
+  .scene-partner[data-walking] > button,
   .bar > span,
   .chart-cols > span,
   .backdrop-pattern,
@@ -598,10 +604,169 @@ kbd {
   bottom: 3%;
   transform: scaleX(-1);
 }
+/* The partner walks to wherever scene-life.tsx puts it, and faces the way it is going. */
 .scene-partner {
   left: 34%;
   bottom: 5%;
-  transform: scaleX(-1);
+  transform: scaleX(calc(var(--facing, 1) * -1));
+  transition: left var(--step, 1.8s) steps(12, end);
+}
+.scene-partner[data-walking] > button {
+  animation: walk-bob 0.3s steps(2, end) infinite;
+}
+@keyframes walk-bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+/* What the partner has to say about the entry just saved, or a treat: over its head, then gone. */
+.scene-mark {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: scaleX(calc(var(--facing, 1) * -1)) translateX(-50%);
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  text-shadow:
+    2px 0 #fff,
+    -2px 0 #fff,
+    0 2px #fff,
+    0 -2px #fff;
+  animation: mark-pop 2.6s steps(8, end) both;
+  pointer-events: none;
+}
+@keyframes mark-pop {
+  0% {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  12%,
+  80% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+/* A treat on the ground, waiting to be given. */
+.scene-treat {
+  position: absolute;
+  bottom: 4%;
+  translate: -50% 0;
+  animation:
+    step-in 0.4s steps(4, end),
+    walk-bob 1.2s steps(2, end) 0.4s infinite;
+}
+.scene-treat:hover,
+.scene-treat:focus-visible {
+  filter: brightness(1.3);
+}
+/* Team members cross the far ground and come back, turning at each end. */
+.scene-walker {
+  position: absolute;
+  left: 0;
+  width: 40px;
+  animation: stroll linear infinite;
+}
+@keyframes stroll {
+  0% {
+    left: 38%;
+    transform: scaleX(-1);
+  }
+  46% {
+    left: 60%;
+    transform: scaleX(-1);
+  }
+  50% {
+    left: 60%;
+    transform: scaleX(1);
+  }
+  96% {
+    left: 38%;
+    transform: scaleX(1);
+  }
+  100% {
+    left: 38%;
+    transform: scaleX(-1);
+  }
+}
+/* The sky by the hour and the weather by the month: over the backdrop, under the sprites. */
+.scene > .sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition: background 2s linear;
+}
+.sky[data-sky="dawn"] {
+  background: linear-gradient(rgb(255 170 120 / 0.28), rgb(255 220 170 / 0.08));
+}
+.sky[data-sky="dusk"] {
+  background: linear-gradient(rgb(240 110 70 / 0.34), rgb(120 60 140 / 0.16));
+}
+.sky[data-sky="night"] {
+  background: rgb(10 14 56 / 0.55);
+}
+.sky[data-weather="rain"] {
+  box-shadow: inset 0 0 0 100vmax rgb(40 60 90 / 0.22);
+}
+.sky[data-weather="storm"] {
+  box-shadow: inset 0 0 0 100vmax rgb(20 28 50 / 0.42);
+}
+.sky > span {
+  position: absolute;
+  inset: 0;
+}
+.sky-stars {
+  background-image:
+    radial-gradient(#fff 1px, transparent 1.5px), radial-gradient(#fff 1px, transparent 1.5px), radial-gradient(#ffe9a8 1.5px, transparent 2px);
+  background-size:
+    97px 61px,
+    139px 83px,
+    211px 127px;
+  background-position:
+    11px 7px,
+    53px 31px,
+    89px 19px;
+  mask-image: linear-gradient(#000 0%, #000 30%, transparent 48%);
+  animation: twinkle 3s steps(2, end) infinite;
+}
+@keyframes twinkle {
+  50% {
+    opacity: 0.6;
+  }
+}
+.sky-rain {
+  inset: -40px 0 0 -40px !important;
+  background-image: repeating-linear-gradient(105deg, transparent 0 14px, rgb(200 225 255 / 0.5) 14px 16px, transparent 16px 31px);
+  background-size: 62px 62px;
+  animation: rain 0.45s linear infinite;
+}
+.sky[data-weather="storm"] .sky-rain {
+  animation-duration: 0.28s;
+  opacity: 1;
+}
+@keyframes rain {
+  to {
+    background-position: -16px 62px;
+  }
+}
+.sky-flash {
+  background: #fff;
+  opacity: 0;
+  animation: flash 9s steps(1, end) infinite;
+}
+@keyframes flash {
+  61%,
+  63% {
+    opacity: 0.55;
+  }
+  62%,
+  64% {
+    opacity: 0;
+  }
 }
 .wild,
 .arena-foe {
@@ -624,8 +789,44 @@ kbd {
   align-items: center;
   animation: step-in 0.4s steps(4, end);
 }
-.wild:hover .sprite {
+.wild-sprite:hover .sprite,
+.wild-sprite:focus-visible .sprite {
   filter: brightness(1.2);
+}
+/* Throw from here, or walk into a battle. */
+.wild-choice {
+  display: flex;
+  margin-top: 2px;
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  white-space: nowrap;
+}
+.wild-choice > button {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 1.05rem;
+  line-height: 1.2;
+}
+.wild-choice > button + button {
+  border-left: 3px solid var(--ink);
+}
+.wild-choice > button:hover:not(:disabled),
+.wild-choice > button:focus-visible {
+  background: color-mix(in srgb, var(--gold) 35%, var(--panel));
+}
+.wild-choice > button:disabled {
+  color: var(--muted);
+}
+.wild[data-thrown="fled"] .wild-sprite {
+  animation: flee 0.5s steps(5, end) forwards;
+}
+@keyframes flee {
+  to {
+    opacity: 0;
+    transform: translateX(40px);
+  }
 }
 .wild-alert {
   font-family: var(--font-display);

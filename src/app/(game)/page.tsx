@@ -11,6 +11,8 @@ import { PartnerPicker, PartnerSprite, type Mood } from "@/components/partner";
 import { Popup } from "@/components/popup";
 import { Scene } from "@/components/scene";
 import { SceneBox } from "@/components/scene-box";
+import { weatherFor } from "@/lib/scene";
+import { Sky, TeamWalkers, Wander } from "@/components/scene-life";
 import { PlayOnMount } from "@/components/sound";
 import { SubmitButton } from "@/components/submit";
 import { TossedNotice } from "@/components/tossed";
@@ -36,6 +38,7 @@ import {
   getTrainerId,
   getTransactionsFrom,
   getTransfersFrom,
+  getTeam,
 } from "@/lib/data";
 import { money, monthLabel, parseMonth, shiftMonth, today } from "@/lib/format";
 import { getPlayer, getQuests, isShiny, payMonth, summarizeMonth, walletHp, type MonthSummary } from "@/lib/game";
@@ -100,7 +103,7 @@ export default async function Home({
   const params = await searchParams;
   const month = parseMonth(params.m);
   const first = `${month}-01`;
-  const [categories, totals, since, moves, partnerId, trainerId, caught, names, accounts, net, savings, bills, payments, options, hints, recentCategories] = await Promise.all([
+  const [categories, totals, since, moves, partnerId, trainerId, caught, names, accounts, net, savings, bills, payments, options, hints, recentCategories, team] = await Promise.all([
     getCategories(),
     getMonthTotals(),
     // Everything from the first of the month onwards: a balance is worked back from what it is now.
@@ -118,6 +121,7 @@ export default async function Home({
     getOptions(),
     getNoteHints(),
     getRecentCategories(),
+    getTeam(),
   ]);
   const monthEnd = `${shiftMonth(month, 1)}-01`;
   const transactions = since.filter((t) => t.occurred_on < monthEnd);
@@ -147,6 +151,9 @@ export default async function Home({
 
   const hp = walletHp(summary);
   const mood = moodFor(summary);
+  const weather = weatherFor(summary);
+  // The partner reacts once to an entry just saved from Home.
+  const justSaved = params.id && Number(params.saved) > 0 ? categories.find((c) => c.id === params.cat)?.kind : undefined;
   const quests = getQuests(categories, totals, month);
   const shiny = isShiny(quests, summary);
   const nextQuest = quests.find((q) => q.saving && !q.complete);
@@ -357,15 +364,18 @@ export default async function Home({
           scene={
             <Scene>
               <img src={sprite.trainer(trainerId)} alt="" className="pixel sprite scene-trainer" />
-              <div className="scene-partner">
+              <Sky weather={weather} />
+              <TeamWalkers team={team.filter((dex) => dex !== partner.dex)} />
+              <Wander key={params.t ?? "idle"} dex={partner.dex} resting={mood === "fainted"} react={justSaved}>
                 <PartnerSprite dex={partner.dex} name={partner.name} mood={mood} shiny={shiny} />
-              </div>
+              </Wander>
               <WildPokemon balls={Math.max(0, player.entries - caught.length)} caught={caught} names={names} />
               {statusBox}
             </Scene>
           }
           strip={
             <Scene strip>
+              <Sky weather={weather} />
               <img src={sprite.icon(peeking)} alt="" className="pixel strip-wild" />
               <img src={sprite.trainer(trainerId)} alt="" className="pixel strip-trainer" />
               <div className="strip-partner" data-mood={mood}>
