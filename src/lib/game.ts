@@ -247,7 +247,7 @@ export const isShiny = (quests: Quest[], s: MonthSummary) =>
 // entry; `earned` is given everything it might need. Kanto is the opening
 // stretch, Johto asks for steady habits, and Hoenn for staying power.
 
-type BadgeInput = {
+export type BadgeInput = {
   player: Player;
   totals: MonthTotal[];
   categories: Category[];
@@ -264,6 +264,8 @@ export type Badge = {
   sprite: number;
   name: string;
   how: string;
+  /** How far along it is: what is done, and what it takes. */
+  progress: (input: BadgeInput) => [done: number, target: number];
   earned: (input: BadgeInput) => boolean;
 };
 
@@ -304,35 +306,93 @@ const widestMonth = ({ totals }: BadgeInput) => {
   return Math.max(0, ...perMonth.values());
 };
 
+const badge = (id: string, region: Badge["region"], sprite: number, name: string, how: string, progress: Badge["progress"]): Badge => ({
+  id,
+  region,
+  sprite,
+  name: `${name} Badge`,
+  how,
+  progress,
+  earned: (input) => {
+    const [done, target] = progress(input);
+    return done >= target;
+  },
+});
+/** A badge that is simply earned or not. */
+const once = (test: (input: BadgeInput) => boolean): Badge["progress"] => (input) => [test(input) ? 1 : 0, 1];
+const green = ({ totals }: BadgeInput) => longestRun(totals, inTheGreen);
+
 export const BADGES: Badge[] = [
   // Kanto
-  { id: "boulder", region: "Kanto", sprite: 1, name: "Boulder Badge", how: "Log your first entry", earned: ({ player }) => player.entries >= 1 },
-  { id: "cascade", region: "Kanto", sprite: 2, name: "Cascade Badge", how: "Set money aside in any month", earned: ({ player }) => player.saved > 0 },
-  { id: "thunder", region: "Kanto", sprite: 3, name: "Thunder Badge", how: "Log 25 entries", earned: ({ player }) => player.entries >= 25 },
-  { id: "rainbow", region: "Kanto", sprite: 4, name: "Rainbow Badge", how: "End a month with money left over", earned: ({ totals }) => longestRun(totals, inTheGreen) >= 1 },
-  { id: "soul", region: "Kanto", sprite: 5, name: "Soul Badge", how: "Hit a savings goal in a month", earned: (input) => goalMonths(input) >= 1 },
-  { id: "marsh", region: "Kanto", sprite: 6, name: "Marsh Badge", how: "Log 100 entries", earned: ({ player }) => player.entries >= 100 },
-  { id: "volcano", region: "Kanto", sprite: 7, name: "Volcano Badge", how: "Three months in a row with money left over", earned: ({ totals }) => longestRun(totals, inTheGreen) >= 3 },
-  { id: "earth", region: "Kanto", sprite: 8, name: "Earth Badge", how: "Reach level 10", earned: ({ player }) => player.level >= 10 },
+  badge("boulder", "Kanto", 1, "Boulder", "Log your first entry", ({ player }) => [player.entries, 1]),
+  badge("cascade", "Kanto", 2, "Cascade", "Set money aside in any month", once(({ player }) => player.saved > 0)),
+  badge("thunder", "Kanto", 3, "Thunder", "Log 25 entries", ({ player }) => [player.entries, 25]),
+  badge("rainbow", "Kanto", 4, "Rainbow", "End a month with money left over", (input) => [green(input), 1]),
+  badge("soul", "Kanto", 5, "Soul", "Hit a savings goal in a month", (input) => [goalMonths(input), 1]),
+  badge("marsh", "Kanto", 6, "Marsh", "Log 100 entries", ({ player }) => [player.entries, 100]),
+  badge("volcano", "Kanto", 7, "Volcano", "Three months in a row with money left over", (input) => [green(input), 3]),
+  badge("earth", "Kanto", 8, "Earth", "Reach level 10", ({ player }) => [player.level, 10]),
   // Johto
-  { id: "zephyr", region: "Johto", sprite: 9, name: "Zephyr Badge", how: "Log 50 entries", earned: ({ player }) => player.entries >= 50 },
-  { id: "hive", region: "Johto", sprite: 10, name: "Hive Badge", how: "Catch your first Pokémon", earned: ({ caught }) => caught >= 1 },
-  { id: "plain", region: "Johto", sprite: 11, name: "Plain Badge", how: "Save ₱10,000 in total", earned: ({ player }) => player.saved >= 10000 },
-  { id: "fog", region: "Johto", sprite: 12, name: "Fog Badge", how: "Use five spending categories in one month", earned: (input) => widestMonth(input) >= 5 },
-  { id: "storm", region: "Johto", sprite: 13, name: "Storm Badge", how: "Spend under 80% of a month's income", earned: ({ totals }) => months(totals).some((m) => m.income > 0 && m.expense < m.income * 0.8) },
-  { id: "mineral", region: "Johto", sprite: 14, name: "Mineral Badge", how: "Log entries in three different months", earned: ({ totals }) => months(totals).length >= 3 },
-  { id: "glacier", region: "Johto", sprite: 15, name: "Glacier Badge", how: "Save a fifth of a month's income", earned: ({ totals }) => months(totals).some((m) => m.income > 0 && m.saving >= m.income * 0.2) },
-  { id: "rising", region: "Johto", sprite: 16, name: "Rising Badge", how: "Reach level 5", earned: ({ player }) => player.level >= 5 },
+  badge("zephyr", "Johto", 9, "Zephyr", "Log 50 entries", ({ player }) => [player.entries, 50]),
+  badge("hive", "Johto", 10, "Hive", "Catch your first Pokémon", ({ caught }) => [caught, 1]),
+  badge("plain", "Johto", 11, "Plain", "Save ₱10,000 in total", ({ player }) => [player.saved, 10000]),
+  badge("fog", "Johto", 12, "Fog", "Use five spending categories in one month", (input) => [widestMonth(input), 5]),
+  badge("storm", "Johto", 13, "Storm", "Spend under 80% of a month's income", once(({ totals }) => months(totals).some((m) => m.income > 0 && m.expense < m.income * 0.8))),
+  badge("mineral", "Johto", 14, "Mineral", "Log entries in three different months", ({ totals }) => [months(totals).length, 3]),
+  badge("glacier", "Johto", 15, "Glacier", "Save a fifth of a month's income", once(({ totals }) => months(totals).some((m) => m.income > 0 && m.saving >= m.income * 0.2))),
+  badge("rising", "Johto", 16, "Rising", "Reach level 5", ({ player }) => [player.level, 5]),
   // Hoenn
-  { id: "stone", region: "Hoenn", sprite: 17, name: "Stone Badge", how: "Save ₱50,000 in total", earned: ({ player }) => player.saved >= 50000 },
-  { id: "knuckle", region: "Hoenn", sprite: 18, name: "Knuckle Badge", how: "Six months in a row with money left over", earned: ({ totals }) => longestRun(totals, inTheGreen) >= 6 },
-  { id: "dynamo", region: "Hoenn", sprite: 19, name: "Dynamo Badge", how: "Log 250 entries", earned: ({ player }) => player.entries >= 250 },
-  { id: "heat", region: "Hoenn", sprite: 20, name: "Heat Badge", how: "Catch 10 Pokémon", earned: ({ caught }) => caught >= 10 },
-  { id: "balance", region: "Hoenn", sprite: 21, name: "Balance Badge", how: "Hit a savings goal in three months", earned: (input) => goalMonths(input) >= 3 },
-  { id: "feather", region: "Hoenn", sprite: 22, name: "Feather Badge", how: "Log entries in twelve different months", earned: ({ totals }) => months(totals).length >= 12 },
-  { id: "mind", region: "Hoenn", sprite: 23, name: "Mind Badge", how: "Catch 50 Pokémon", earned: ({ caught }) => caught >= 50 },
-  { id: "rain", region: "Hoenn", sprite: 24, name: "Rain Badge", how: "Reach level 20", earned: ({ player }) => player.level >= 20 },
+  badge("stone", "Hoenn", 17, "Stone", "Save ₱50,000 in total", ({ player }) => [player.saved, 50000]),
+  badge("knuckle", "Hoenn", 18, "Knuckle", "Six months in a row with money left over", (input) => [green(input), 6]),
+  badge("dynamo", "Hoenn", 19, "Dynamo", "Log 250 entries", ({ player }) => [player.entries, 250]),
+  badge("heat", "Hoenn", 20, "Heat", "Catch 10 Pokémon", ({ caught }) => [caught, 10]),
+  badge("balance", "Hoenn", 21, "Balance", "Hit a savings goal in three months", (input) => [goalMonths(input), 3]),
+  badge("feather", "Hoenn", 22, "Feather", "Log entries in twelve different months", ({ totals }) => [months(totals).length, 12]),
+  badge("mind", "Hoenn", 23, "Mind", "Catch 50 Pokémon", ({ caught }) => [caught, 50]),
+  badge("rain", "Hoenn", 24, "Rain", "Reach level 20", ({ player }) => [player.level, 20]),
 ];
+
+/** The badges not yet earned that are nearest to it, nearest first. */
+export function nextBadges(input: BadgeInput, count: number) {
+  return BADGES.map((b) => {
+    const [done, target] = b.progress(input);
+    return { badge: b, done, target, ratio: Math.min(1, done / target) };
+  })
+    .filter((b) => b.ratio < 1)
+    .sort((a, b) => b.ratio - a.ratio)
+    .slice(0, count);
+}
+
+// ---- Trainer card stars ------------------------------------------------------
+// As in the games, the card earns a star for each big milestone, in any order,
+// and changes colour with every one.
+
+export type StarInput = { badges: number; caught: number; months: number; clears: number };
+export const STARS: { id: string; how: string; has: (input: StarInput) => boolean }[] = [
+  { id: "region", how: "Earn eight badges", has: (i) => i.badges >= 8 },
+  { id: "dex", how: "Catch 25 Pokémon", has: (i) => i.caught >= 25 },
+  { id: "year", how: "Log entries in twelve different months", has: (i) => i.months >= 12 },
+  { id: "champion", how: "Beat the expedition's champion", has: (i) => i.clears >= 1 },
+  { id: "master", how: "Earn every badge", has: (i) => i.badges >= BADGES.length },
+];
+export const starsFor = (input: StarInput) => STARS.map((s) => ({ ...s, earned: s.has(input) }));
+/** How many months have entries. */
+export const monthsLogged = (totals: MonthTotal[]) => months(totals).length;
+
+/**
+ * Days in a row with an entry, ending today. A day not logged yet does not break it:
+ * the streak then ends yesterday, and today is still to do.
+ */
+export function dayStreak(days: Set<string>, today: string): { days: number; todayDone: boolean } {
+  const back = (date: string) => {
+    const [y, m, d] = date.split("-").map(Number);
+    return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+  };
+  const todayDone = days.has(today);
+  let count = 0;
+  for (let at = todayDone ? today : back(today); days.has(at); at = back(at)) count += 1;
+  return { days: count, todayDone };
+}
 
 // ---- Narration -------------------------------------------------------------
 

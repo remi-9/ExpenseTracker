@@ -1221,10 +1221,161 @@ button.party-slot:focus-visible {
 }
 
 /* ---- Trainer card ------------------------------------------------------------------ */
+/* Tinted by how many stars it has earned, as the card changes colour in the games. */
 .trainer-card {
-  background:
-    linear-gradient(var(--ink), var(--ink)) 0 2.6rem / 100% 4px no-repeat,
-    color-mix(in srgb, var(--blue) 16%, var(--panel));
+  --card: var(--blue);
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--card) 16%, var(--panel));
+}
+.trainer-card[data-stars="1"] {
+  --card: var(--c3);
+}
+.trainer-card[data-stars="2"] {
+  --card: var(--c7);
+}
+.trainer-card[data-stars="3"] {
+  --card: var(--c5);
+}
+.trainer-card[data-stars="4"] {
+  --card: var(--muted);
+}
+.trainer-card[data-stars="5"] {
+  --card: var(--gold);
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  background: color-mix(in srgb, var(--card) 55%, var(--bar));
+  color: var(--bar-ink);
+  border-bottom: 4px solid var(--ink);
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  line-height: 1.8;
+  text-transform: uppercase;
+}
+.card-stars {
+  display: flex;
+  gap: 0.2rem;
+  font-family: var(--font-body);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.card-stars > span {
+  opacity: 0.3;
+}
+.card-stars > .on {
+  opacity: 1;
+  color: #ffcc47;
+}
+.card-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1rem;
+}
+.card-portrait {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 7rem;
+  padding: 0.75rem;
+  background: color-mix(in srgb, var(--card) 28%, var(--panel));
+  border: 4px solid var(--ink);
+}
+.card-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+}
+.card-facts dt {
+  font-family: var(--font-display);
+  font-size: 0.5rem;
+  line-height: 2;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.card-facts dd {
+  font-size: 1.2rem;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.card-xp {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 1rem 0.75rem;
+  color: var(--muted);
+}
+.trainer-card .badge-case {
+  margin: auto 1rem 0;
+}
+.card-foot {
+  padding: 0.6rem 1rem 1rem;
+  color: var(--muted);
+}
+/* The card beside the quests: even columns, the same height. */
+.trainer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+@media (min-width: 900px) {
+  .trainer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2.5rem;
+  }
+}
+@media (max-width: 479px) {
+  .card-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.sub-head {
+  margin-bottom: 0.5rem;
+  font-family: var(--font-display);
+  font-size: 0.6rem;
+  line-height: 2;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* The badges nearest to being earned, each with how far along it is. */
+.next-badges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 0.75rem 2.5rem;
+  margin-bottom: 1.25rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 4px dotted var(--track);
+}
+.next-badges li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.next-badges .unearned {
+  filter: var(--silhouette);
+  opacity: 0.35;
+}
+/* Every badge, a region at a time: only the checked region's row shows. */
+.region-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.region-tabs > .badge-grid {
+  display: none;
+}
+.region-tabs:has(input[value="Kanto"]:checked) > [data-region="Kanto"],
+.region-tabs:has(input[value="Johto"]:checked) > [data-region="Johto"],
+.region-tabs:has(input[value="Hoenn"]:checked) > [data-region="Hoenn"] {
+  display: grid;
 }
 
 .wobble {

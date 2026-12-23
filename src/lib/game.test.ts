@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { BillStatus } from "./money";
-import { BADGES, bestMonth, getChallenges, getPlayer, getQuests, LOG_DAYS, payMonth, summarizeMonth, withLatePay, xpFor } from "./game";
+import { BADGES, bestMonth, dayStreak, getChallenges, nextBadges, starsFor, getPlayer, getQuests, LOG_DAYS, payMonth, summarizeMonth, withLatePay, xpFor } from "./game";
 import type { Kind, MonthTotal } from "./types";
 
 const total = (month: string, kind: Kind, amount: number, entries = 1, category_id: string = kind): MonthTotal => ({
@@ -144,5 +144,53 @@ describe("taking money out of savings", () => {
   test("a take-out earns the XP for logging and gives back the XP for saving", () => {
     expect(xpFor("saving", 2000)).toBe(30);
     expect(xpFor("saving", 2000, true)).toBe(-10);
+  });
+});
+
+describe("the badges nearest to being earned", () => {
+  const input = { player: getPlayer([total("2026-11", "expense", 500, 20)]), totals: [total("2026-11", "expense", 500, 20)], categories: [], caught: 0 };
+
+  test("leaves out the earned ones and puts the closest first", () => {
+    const next = nextBadges(input, 3);
+    expect(next.every((n) => !n.badge.earned(input))).toBe(true);
+    expect(next[0]).toMatchObject({ done: 20, target: 25 });
+    expect(next[0].badge.id).toBe("thunder");
+    expect(next[0].ratio).toBeGreaterThanOrEqual(next[1].ratio);
+  });
+
+  test("every badge is earned exactly when its progress reaches its target", () => {
+    for (const b of BADGES) {
+      const [done, target] = b.progress(input);
+      expect(b.earned(input)).toBe(done >= target);
+    }
+  });
+});
+
+describe("trainer card stars", () => {
+  test("each milestone earns its own star, in any order", () => {
+    const earned = (input: Parameters<typeof starsFor>[0]) => starsFor(input).filter((s) => s.earned).map((s) => s.id);
+    expect(earned({ badges: 0, caught: 0, months: 0, clears: 0 })).toEqual([]);
+    expect(earned({ badges: 8, caught: 0, months: 0, clears: 1 })).toEqual(["region", "champion"]);
+    expect(earned({ badges: 24, caught: 25, months: 12, clears: 1 }).length).toBe(5);
+  });
+});
+
+describe("the logging streak", () => {
+  const days = new Set(["2026-11-17", "2026-11-18", "2026-11-19", "2026-11-15"]);
+
+  test("counts back from today while every day has an entry", () => {
+    expect(dayStreak(new Set([...days, "2026-11-20"]), "2026-11-20")).toEqual({ days: 4, todayDone: true });
+  });
+
+  test("is not broken by today still being unlogged", () => {
+    expect(dayStreak(days, "2026-11-20")).toEqual({ days: 3, todayDone: false });
+  });
+
+  test("is over once a whole day was missed", () => {
+    expect(dayStreak(days, "2026-11-21")).toEqual({ days: 0, todayDone: false });
+  });
+
+  test("crosses the start of a month", () => {
+    expect(dayStreak(new Set(["2026-10-31", "2026-11-01"]), "2026-11-01").days).toBe(2);
   });
 });
