@@ -4,12 +4,12 @@ import { CategoryPicker } from "@/components/category-picker";
 import { ParamPopup, PopupCancel, PopupLink } from "@/components/popup";
 import { PlayOnMount } from "@/components/sound";
 import { SubmitButton } from "@/components/submit";
-import { CategoryIcon, Columns, Dialog, MonthPicker, Panel } from "@/components/ui";
+import { CategoryIcon, Dialog, MonthPicker } from "@/components/ui";
 import { saveBill, setBillArchived } from "@/lib/actions";
 import { isSupabaseConfigured } from "@/lib/config";
 import { getAccounts, getBillPayments, getBills, getCategories } from "@/lib/data";
 import { money, monthLabel, parseMonth, today } from "@/lib/format";
-import { amuletEarned, billsFor, dueLabel } from "@/lib/money";
+import { amuletEarned, billsFor, dueLabel, type BillStatus } from "@/lib/money";
 import type { Bill, Kind } from "@/lib/types";
 
 const KIND_LABEL: Record<Kind, string> = { expense: "Spending", income: "Income", saving: "Savings" };
@@ -42,6 +42,7 @@ export default async function BillsPage({
   // The Amulet Coin goes by the current month, whichever month is being looked at.
   const amulet = amuletEarned(billsFor(parseMonth(), bills, paidNow, today()));
   const hrefOf = (id: string) => `/bills?m=${month}&b=${id}`;
+  const statusLabel = (s: BillStatus) => `${dueLabel(s, today())}${s.state === "paid" && !s.onTime ? ", late" : ""}`;
 
   /** The bill form: a bill being changed, or a new one starting from `form`. */
   const billForm = (editing: Bill | undefined, form: Partial<Bill>) => {
@@ -125,152 +126,118 @@ export default async function BillsPage({
         </>
       )}
 
-      {/* Wide windows: the PC on the left, what is due this month beside it. */}
-      <Columns
-        side={
-          <>
-            <MonthPicker month={month} path="/bills" />
-            <Panel
-              title="Due this month"
-              aside={
-                statuses.length > 0 ? (
-                  <span>
-                    {statuses.filter((s) => s.state === "paid").length} of {statuses.length} paid
-                  </span>
-                ) : undefined
-              }
-            >
-              {statuses.length === 0 ? (
-                <p className="text-muted">Nothing falls due this month.</p>
-              ) : (
-                <ul className="bills">
-                  {statuses.map((s) => (
-                    <li key={s.bill.id} data-state={s.state}>
-                      <span className="min-w-0 break-words">
-                        <CategoryIcon icon={category(s.bill.category_id)?.icon ?? "poke-ball"} size={24} />
-                        {s.bill.name}
-                        <span className="ml-3 text-muted">
-                          {s.state === "paid" ? money(s.paid) : s.bill.amount != null ? money(s.bill.amount) : "varies"}
-                        </span>
-                      </span>
-                      <span className="bill-due">
-                        {dueLabel(s, today())}
-                        {s.state === "paid" && !s.onTime && ", late"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className="mt-3 text-muted">
-                {amulet
-                  ? "Bills paid on time: your next expedition starts with an Amulet Coin."
-                  : "Pay this month's bills on time for an Amulet Coin on your next expedition."}
-              </p>
-            </Panel>
+      <MonthPicker month={month} path="/bills" />
 
-            {archived.length > 0 && (
-              <Panel title="Archived">
-                <ul className="flex flex-wrap">
-                  {archived.map((b) => (
-                    <li key={b.id}>
-                      <ViewLink id={b.id} href={hrefOf(b.id)} className="chip">
-                        {b.name}
-                      </ViewLink>
-                    </li>
-                  ))}
-                </ul>
-              </Panel>
-            )}
-          </>
-        }
-      >
-        <section className="box p-0!" aria-label="Bills">
+      {/* Wide windows: every bill with where it stands this month, and the picked one beside it. */}
+      <div className="bill-pc">
+        <section className="box p-0! bill-list" aria-label="Bills">
           <header className="pc-header">
             <span />
             <h1>
               Bill&apos;s PC
-              <small className="flex gap-4">
-                <span>
-                  {live.length} {live.length === 1 ? "bill" : "bills"} on schedule
-                </span>
+              <small>
+                {live.length} {live.length === 1 ? "bill" : "bills"}
+                {statuses.length > 0 && `, ${statuses.filter((s) => s.state === "paid").length} of ${statuses.length} settled this month`}
               </small>
             </h1>
             <span />
           </header>
-          <div className="bag bag-wide bill-pc p-2">
-            <div className="window menu bag-items" data-menu>
-              {live.map((b) => (
+          <div className="menu bill-rows scroll-list" data-menu>
+            {live.map((b) => {
+              const status = statuses.find((s) => s.bill.id === b.id);
+              return (
                 <ViewLink key={b.id} id={b.id} href={hrefOf(b.id)} className="menu-item">
                   <CategoryIcon icon={category(b.category_id)?.icon ?? "poke-ball"} size={24} />
-                  {b.name}
-                  <small>
-                    {b.cadence === "yearly" ? `${MONTHS[(b.due_month ?? 1) - 1].slice(0, 3)} ` : ""}
-                    {ordinal(b.due_day)}
+                  <span className="min-w-0 break-words">{b.name}</span>
+                  <small data-state={status?.state}>
+                    {status ? statusLabel(status) : `Due ${MONTHS[(b.due_month ?? 1) - 1].slice(0, 3)} ${ordinal(b.due_day)}`}
                   </small>
                 </ViewLink>
-              ))}
+              );
+            })}
+          </div>
+          <div className="bill-foot">
+            <div className="menu submenu" data-menu>
               <PopupLink href={`/bills?m=${month}&new=1`}>+ New bill</PopupLink>
             </div>
-
-            <div className="window bill-detail">
-              <WhenView view="none">
-                <p>Rent, subscriptions, savings, your pay: anything on a schedule. Each shows on Log when due.</p>
-              </WhenView>
-              {bills.map((picked) => {
-                const pickedStatus = statuses.find((s) => s.bill.id === picked.id);
-                return (
-                  <WhenView key={picked.id} view={picked.id}>
-                  <h2 className="bill-title">
-                    <CategoryIcon icon={category(picked.category_id)?.icon ?? "poke-ball"} size={32} />
-                    {picked.name}
-                  </h2>
-                  <dl className="bill-facts">
-                    <div>
-                      <dt>Amount</dt>
-                      <dd>{picked.amount != null ? money(picked.amount) : "Varies"}</dd>
-                    </div>
-                    <div>
-                      <dt>Due</dt>
-                      <dd>{schedule(picked).replace(/^on the /, "The ").replace(/^every /, "Every ")}</dd>
-                    </div>
-                    <div>
-                      <dt>Logged under</dt>
-                      <dd>{category(picked.category_id)?.name ?? "A category that is gone"}</dd>
-                    </div>
-                    <div>
-                      <dt>Paid from</dt>
-                      <dd>{accountName(picked.account_id) ?? "Whichever you pick"}</dd>
-                    </div>
-                    <div className="col-span-full">
-                      <dt>{monthLabel(month)}</dt>
-                      <dd className="bill-due" data-state={pickedStatus?.state}>
-                        {picked.archived_at
-                          ? "Archived, so it no longer comes due"
-                          : pickedStatus
-                            ? `${dueLabel(pickedStatus, today())}${pickedStatus.state === "paid" && !pickedStatus.onTime ? ", late" : ""}`
-                            : "Not due this month"}
-                      </dd>
-                    </div>
-                  </dl>
-                  <div className="menu submenu bill-commands" data-menu>
-                    <PopupLink href={`${hrefOf(picked.id)}&edit=1`}>Edit</PopupLink>
-                    <form action={setBillArchived}>
-                      <input type="hidden" name="id" value={picked.id} />
-                      <input type="hidden" name="archive" value={picked.archived_at ? "0" : "1"} />
-                      <SubmitButton className="menu-item" pending="…" sfx="page">
-                        {picked.archived_at ? "Restore" : "Archive"}
-                      </SubmitButton>
-                    </form>
-                    <Link href={`/log?m=${month}`} className="menu-item">
-                      Pay on Log
-                    </Link>
-                  </div>
-                  </WhenView>
-                );
-              })}
-            </div>
+            <p className="text-muted">
+              {amulet
+                ? "Bills paid on time: your next expedition starts with an Amulet Coin."
+                : "Pay this month's bills on time for an Amulet Coin on your next expedition."}
+            </p>
+            {archived.length > 0 && (
+              <ul className="flex flex-wrap items-center" aria-label="Archived bills">
+                <li className="mr-2 text-muted">Archived:</li>
+                {archived.map((b) => (
+                  <li key={b.id}>
+                    <ViewLink id={b.id} href={hrefOf(b.id)} className="chip">
+                      {b.name}
+                    </ViewLink>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </section>
+
+        <section className="box bill-detail" aria-label="The picked bill">
+        <WhenView view="none">
+          <p>Rent, subscriptions, savings, your pay: anything on a schedule. Each shows on Log when due.</p>
+        </WhenView>
+        {bills.map((picked) => {
+          const pickedStatus = statuses.find((s) => s.bill.id === picked.id);
+          return (
+            <WhenView key={picked.id} view={picked.id}>
+            <h2 className="bill-title">
+              <CategoryIcon icon={category(picked.category_id)?.icon ?? "poke-ball"} size={32} />
+              {picked.name}
+            </h2>
+            <dl className="bill-facts">
+              <div>
+                <dt>Amount</dt>
+                <dd>{picked.amount != null ? money(picked.amount) : "Varies"}</dd>
+              </div>
+              <div>
+                <dt>Due</dt>
+                <dd>{schedule(picked).replace(/^on the /, "The ").replace(/^every /, "Every ")}</dd>
+              </div>
+              <div>
+                <dt>Logged under</dt>
+                <dd>{category(picked.category_id)?.name ?? "A category that is gone"}</dd>
+              </div>
+              <div>
+                <dt>Paid from</dt>
+                <dd>{accountName(picked.account_id) ?? "Whichever you pick"}</dd>
+              </div>
+              <div className="col-span-full">
+                <dt>{monthLabel(month)}</dt>
+                <dd className="bill-due" data-state={pickedStatus?.state}>
+                  {picked.archived_at
+                    ? "Archived, so it no longer comes due"
+                    : pickedStatus
+                      ? `${statusLabel(pickedStatus)}${pickedStatus.state === "paid" ? `, ${money(pickedStatus.paid)}` : ""}`
+                      : "Not due this month"}
+                </dd>
+              </div>
+            </dl>
+            <div className="menu submenu bill-commands" data-menu>
+              <PopupLink href={`${hrefOf(picked.id)}&edit=1`}>Edit</PopupLink>
+              <form action={setBillArchived}>
+                <input type="hidden" name="id" value={picked.id} />
+                <input type="hidden" name="archive" value={picked.archived_at ? "0" : "1"} />
+                <SubmitButton className="menu-item" pending="…" sfx="page">
+                  {picked.archived_at ? "Restore" : "Archive"}
+                </SubmitButton>
+              </form>
+              <Link href={`/log?m=${month}`} className="menu-item">
+                Pay on Log
+              </Link>
+            </div>
+            </WhenView>
+          );
+        })}
+        </section>
+      </div>
 
         {bills.map((b) => (
           <WhenView key={b.id} view={b.id}>
@@ -282,7 +249,6 @@ export default async function BillsPage({
         <ParamPopup param="new" title="New bill" size="large">
           {billForm(undefined, { category_id: params.cat })}
         </ParamPopup>
-      </Columns>
     </AccountViews>
   );
 }
