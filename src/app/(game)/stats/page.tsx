@@ -1,25 +1,86 @@
 import type { CSSProperties } from "react";
+import Link from "next/link";
+import { CategoryStats } from "@/components/category-stats";
 import { SpendCalendar, Waffle, type Slice } from "@/components/charts";
 import { Hearts } from "@/components/sprite";
-import { CategoryIcon, Columns, MonthPicker, Panel } from "@/components/ui";
+import { CategoryIcon, MonthPicker, Panel } from "@/components/ui";
 import { getCategories, getMonthTotals, getTransactions } from "@/lib/data";
 import { dayLabel, money, monthLabel, parseMonth, shiftMonth } from "@/lib/format";
 import { bestMonth, summarizeMonth, walletHp } from "@/lib/game";
+import { parseRange, RANGES } from "@/lib/trend";
+import type { Category, Kind } from "@/lib/types";
 
 const shortMonth = (month: string) => monthLabel(month).slice(0, 3);
 const SERIES = 7; // categories that get their own colour; the rest fold into "Other"
 
-export default async function StatsPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
-  const month = parseMonth((await searchParams).m);
+const KINDS: [Kind, string][] = [
+  ["income", "Earned"],
+  ["expense", "Spent"],
+  ["saving", "Saved"],
+];
+
+/** What Pokégear shows: everything, or one category. A plain form, so it works without scripts. */
+function Picker({ categories, picked, range }: { categories: Category[]; picked?: Category; range: string }) {
+  return (
+    <div className="box stats-pick">
+      <form action="/stats" className="flex min-w-0 flex-1 items-center gap-2">
+        <label htmlFor="stats-of" className="font-display text-[0.6rem] uppercase">
+          Show
+        </label>
+        <select id="stats-of" name="c" defaultValue={picked?.id ?? ""} className="field min-w-0 flex-1" key={picked?.id ?? "all"}>
+          <option value="">Everything</option>
+          {KINDS.map(([kind, label]) => (
+            <optgroup key={kind} label={label}>
+              {categories
+                .filter((c) => c.kind === kind && (!c.archived_at || c.id === picked?.id))
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+        {picked && <input type="hidden" name="r" value={range} />}
+        <button className="btn">Go</button>
+      </form>
+      {picked && (
+        <nav className="flex flex-wrap" aria-label="Range">
+          {RANGES.map((r) => (
+            <Link key={r.id} href={`/stats?c=${picked.id}&r=${r.id}`} className={`chip ${r.id === range ? "chip-on" : ""}`} aria-current={r.id === range ? "true" : undefined}>
+              {r.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </div>
+  );
+}
+
+export default async function StatsPage({ searchParams }: { searchParams: Promise<{ m?: string; c?: string; r?: string }> }) {
+  const params = await searchParams;
+  const month = parseMonth(params.m);
+  const range = parseRange(params.r);
   const [categories, totals, transactions] = await Promise.all([
     getCategories(),
     getMonthTotals(),
     getTransactions(month),
   ]);
+  const picked = categories.find((c) => c.id === params.c);
+  if (picked) {
+    return (
+      <>
+        <Picker categories={categories} picked={picked} range={range} />
+        <CategoryStats category={picked} range={range} />
+      </>
+    );
+  }
 
-  // Six months ending at the selected one.
+  // Six months ending at the selected one, without the empty ones before anything was logged.
   const months = [-5, -4, -3, -2, -1, 0].map((n) => shiftMonth(month, n));
-  const history = months.map((m) => ({ month: m, ...summarizeMonth(totals, m) }));
+  const all = months.map((m) => ({ month: m, ...summarizeMonth(totals, m) }));
+  const started = all.findIndex((h) => h.income || h.expense);
+  const history = all.slice(Math.max(0, Math.min(started === -1 ? 3 : started, 3)));
   const peak = Math.max(1, ...history.flatMap((h) => [h.income, h.expense]));
   const summary = history[history.length - 1];
 
@@ -68,6 +129,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
+      <Picker categories={categories} range={range} />
       <MonthPicker month={month} path="/stats" />
 
       <section className="box hud" aria-label="Score">
@@ -87,32 +149,8 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         </div>
       </section>
 
-      {/* Wide windows: two stacks that fill on their own, so neither leaves a gap. Earned and
-          spent with the biggest days on the left; where the month went and the calendar,
-          which get the wider side, on the right. */}
-      <Columns
-        split="side"
-        side={
-          <>
-            <Panel title={`Where ${monthLabel(month).split(" ")[0]} went`} aside={<span>{money(summary.expense)}</span>}>
-              {slices.length === 0 ? (
-                <p className="text-muted">No spending logged this month.</p>
-              ) : (
-                <>
-                  <Waffle slices={slices} total={summary.expense} />
-                  <p className="mt-3 text-muted">
-                    Each square is 1% of the month&apos;s spending. Bills came to {money(fixed)}; everything else to{" "}
-                    {money(summary.expense - fixed)}.
-                  </p>
-                </>
-              )}
-            </Panel>
-            <Panel title="Day by day">
-              <SpendCalendar month={month} byDay={byDay} />
-            </Panel>
-          </>
-        }
-      >
+      {/* Two even columns; the boxes in a row are as tall as each other. */}
+      <div className="stats-grid">
         <Panel
           title="Earned and spent"
           aside={
@@ -169,6 +207,19 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
             </tbody>
           </table>
         </Panel>
+        <Panel title={`Where ${monthLabel(month).split(" ")[0]} went`} aside={<span>{money(summary.expense)}</span>}>
+          {slices.length === 0 ? (
+            <p className="text-muted">No spending logged this month.</p>
+          ) : (
+            <>
+              <Waffle slices={slices} total={summary.expense} />
+              <p className="mt-3 text-muted">
+                Each square is 1% of the month&apos;s spending. Bills came to {money(fixed)}; everything else to{" "}
+                {money(summary.expense - fixed)}.
+              </p>
+            </>
+          )}
+        </Panel>
         <Panel title="Biggest days">
           {biggestDays.length === 0 ? (
             <p className="text-muted">Nothing spent yet this month.</p>
@@ -187,7 +238,10 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
             </ol>
           )}
         </Panel>
-      </Columns>
+        <Panel title="Day by day">
+          <SpendCalendar month={month} byDay={byDay} />
+        </Panel>
+      </div>
     </>
   );
 }

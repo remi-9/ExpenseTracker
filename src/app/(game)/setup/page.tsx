@@ -194,6 +194,9 @@ async function Bag({ pocket, selected, adding }: { pocket?: string; selected?: s
                 <Link href={`/bills?new=1&cat=${item.id}`} className="menu-item" data-sfx="confirm">
                   Schedule a bill
                 </Link>
+                <Link href={`/stats?c=${item.id}`} className="menu-item" data-sfx="page">
+                  See its stats
+                </Link>
                 <form action={setCategoryArchived}>
                   <input type="hidden" name="id" value={item.id} />
                   <input type="hidden" name="archive" value={item.archived_at ? "0" : "1"} />

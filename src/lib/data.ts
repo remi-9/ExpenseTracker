@@ -136,6 +136,30 @@ async function loadSearch(query: string): Promise<Transaction[]> {
   return asEntries(rows);
 }
 
+/** Every entry in one category, newest first: what its page on Pokégear adds up. */
+async function loadCategoryEntries(categoryId: string): Promise<Transaction[]> {
+  if (!isSupabaseConfigured) {
+    return demoTransactions(await getDemoEdits())
+      .filter((t) => t.category_id === categoryId)
+      .toSorted((a, b) => b.occurred_on.localeCompare(a.occurred_on));
+  }
+  const supabase = await createClient();
+  const all: Transaction[] = [];
+  for (let at = 0; ; at += 1000) {
+    const rows = check(
+      await supabase
+        .from("transactions")
+        .select(ENTRY_COLUMNS)
+        .eq("category_id", categoryId)
+        .order("occurred_on", { ascending: false })
+        .order("created_at", { ascending: false })
+        .range(at, at + 999),
+    );
+    all.push(...asEntries(rows));
+    if (rows.length < 1000) return all;
+  }
+}
+
 /** Every entry, oldest first, for the CSV export. */
 async function loadAllTransactions(): Promise<Transaction[]> {
   if (!isSupabaseConfigured) return demoTransactions(await getDemoEdits()).reverse();
@@ -521,6 +545,7 @@ export const getTransactions = cache(loadTransactions);
 export const getTransactionsFrom = cache(loadTransactionsFrom);
 export const searchTransactions = cache(loadSearch);
 export const getAllTransactions = cache(loadAllTransactions);
+export const getCategoryEntries = cache(loadCategoryEntries);
 export const getNoteHints = cache(loadNoteHints);
 export const getRecentCategories = cache(loadRecentCategories);
 export const getTossed = cache(loadTossed);

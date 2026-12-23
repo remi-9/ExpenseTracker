@@ -232,6 +232,9 @@ export default async function BillsPage({
               <Link href={`/log?m=${month}`} className="menu-item">
                 Pay on Log
               </Link>
+              <Link href={`/stats?c=${picked.category_id}`} className="menu-item">
+                Stats
+              </Link>
             </div>
             </WhenView>
           );
