@@ -1541,24 +1541,48 @@ a.pc-cell:focus-visible,
 }
 
 /* ---- Log tab: laid out like a shop counter ---------------------------------------- */
-.money-box {
+/* The month in a few lines: what each figure is on the left, the amount on the right.
+   The last line is what the ones above come to. */
+.month-box {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  gap: 0.35rem 0.75rem;
+  gap: 0.3rem 1rem;
 }
-.money-box dt {
-  font-family: var(--font-display);
-  font-size: 0.55rem;
-  line-height: 1.6;
-  text-transform: uppercase;
+.month-box dt {
   color: var(--muted);
 }
-.money-box dd {
+.month-box .note {
+  grid-column: 1 / -1;
+  margin-top: -0.3rem;
+  font-size: 1rem;
+}
+.month-box dd {
   text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.month-box .sum {
+  margin-top: 0.25rem;
+  padding-top: 0.45rem;
+  border-top: 4px dotted var(--track);
+  color: var(--ink);
+}
+.month-box dd.sum {
   font-family: var(--font-display);
-  font-size: 0.7rem;
-  line-height: 1.6;
+  font-size: 0.75rem;
+  line-height: 1.8;
+}
+.month-box dd.sum.text-red {
+  color: var(--red);
+}
+/* A list that scrolls inside its box rather than making the box long. */
+.scroll-list {
+  max-height: 21rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) var(--track);
+  padding-right: 0.5rem;
 }
 
 /* ---- Small shared pieces ------------------------------------------------------------ */
@@ -1597,37 +1621,48 @@ a.pc-cell:focus-visible,
   padding: 0.2rem 0;
 }
 
-/* Log tab, wide screens: status and the bills share the left column,
-   and the bills panel stretches to the foot of the entry form beside it. */
-.shop-status {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-.shop-monthly {
+/* Log tab. Phones: the entry form, today, the bills, then the month. Wide screens: the
+   month and the bills on the left, the form and today on the right, both sides ending
+   on one line. The right side sets the height; the bills take what is left and scroll. */
+.shop-main,
+.shop-side {
   display: flex;
   flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
 }
-.shop-today {
-  margin-top: 1rem;
+.shop-monthly {
+  order: -1;
+}
+.shop-today .scroll-list {
+  max-height: 11rem;
 }
 @media (min-width: 640px) {
   .shop {
     grid-template-columns: 20rem minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      "status form"
-      "monthly form";
     align-items: stretch;
   }
-  .shop-status {
-    grid-area: status;
+  .shop-main {
+    order: 1;
+  }
+  /* Its own content does not count towards the row's height, so it is as tall as the form side. */
+  .shop-side {
+    contain: size;
   }
   .shop-monthly {
-    grid-area: monthly;
+    order: 0;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
-  .entry-form {
-    grid-area: form;
+  .shop-monthly .scroll-list {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+  .shop-today {
+    flex: 1;
   }
   .shop-monthly .bills .field {
     width: 5.25rem;

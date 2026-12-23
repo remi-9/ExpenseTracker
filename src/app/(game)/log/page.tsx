@@ -1,11 +1,9 @@
-/* eslint-disable @next/next/no-img-element -- tiny remote pixel sprite */
 import Link from "next/link";
 import { EntryResult } from "@/components/entry-result";
 import { EntryCards } from "@/components/entry-cards";
 import { EntryForm, EntryPopups } from "@/components/entry-form";
 import { ParamPopup, PopupLink } from "@/components/popup";
 import { PlayOnMount } from "@/components/sound";
-import { Hearts } from "@/components/sprite";
 import { SubmitButton } from "@/components/submit";
 import { TossedList, TossedNotice } from "@/components/tossed";
 import { CategoryIcon, Dialog, EntryAmount, EntryWhat, MonthPicker, Panel } from "@/components/ui";
@@ -24,10 +22,9 @@ import {
   getTransactions,
   searchTransactions,
 } from "@/lib/data";
-import { money, parseMonth, shiftMonth, today } from "@/lib/format";
-import { getPlayer, payMonth, summarizeMonth, walletHp } from "@/lib/game";
+import { money, monthLabel, parseMonth, shiftMonth, today } from "@/lib/format";
+import { payMonth, summarizeMonth } from "@/lib/game";
 import { billsFor, dueLabel, leftAfterBills, openingTotal } from "@/lib/money";
-import { partnerAt, sprite } from "@/lib/partners";
 
 
 const DONE: Record<string, string> = {
@@ -84,7 +81,6 @@ export default async function LogPage({
       getTossed(),
     ]);
   const summary = summarizeMonth(totals, month, openingTotal(accounts));
-  const partner = partnerAt(partnerId, getPlayer(totals).level, names);
   const thisMonth = today().startsWith(month);
 
   const editing = transactions.find((t) => t.id === params.edit);
@@ -103,6 +99,10 @@ export default async function LogPage({
   const lastStatuses = billsFor(shiftMonth(month, -1), bills, lastPayments, today());
   const lastPaid = (id: string) => lastStatuses.find((s) => s.bill.id === id)?.paid ?? 0;
   const afterBills = leftAfterBills(summary.remaining, statuses, kindOf);
+  const owed = summary.remaining - afterBills;
+  // What still needs doing comes first; what is settled sinks to the foot of the list.
+  const listed = [...statuses.filter((s) => s.state !== "paid"), ...statuses.filter((s) => s.state === "paid")];
+  const unpriced = statuses.filter((s) => s.state !== "paid" && s.bill.kind !== "income" && s.bill.amount == null).length;
 
   // What has gone in today, as a reminder while you log.
   const todays = transactions.filter((t) => t.occurred_on === today());
@@ -131,115 +131,116 @@ export default async function LogPage({
       {/* The counter. Wide screens: status and the bills on the left, the entry
           on the right (placed by grid areas in globals.css). Phones: the order written here. */}
       <div className="shop">
-        <div className="window shop-status">
-          {partner && <img src={sprite.pokemon(partner.dex)} alt="" className="pixel sprite-card shrink-0" />}
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <dl className="money-box">
-              <dt>Money</dt>
-              <dd>{money(summary.balance)}</dd>
-              <dt title="Left from this month's income">Left</dt>
-              <dd>{money(summary.remaining)}</dd>
-              {afterBills !== summary.remaining && (
-                <>
-                  <dt title="Left once the bills still to pay this month are set aside">After bills</dt>
-                  <dd className={afterBills < 0 ? "text-red" : ""}>{money(afterBills)}</dd>
-                </>
-              )}
-            </dl>
-            <Hearts ratio={walletHp(summary)} size={16} />
-          </div>
-        </div>
+        <div className="shop-main">
+          {/* Re-keyed after every save, so the amount clears and takes the cursor again. */}
+          <EntryForm key={params.t ?? "new"} start={{ kind: params.kind, cat: params.cat, acct: params.acct, dir: params.dir }} {...formData} />
 
-        {/* Re-keyed after every save, so the amount clears and takes the cursor again. */}
-        <EntryForm key={params.t ?? "new"} start={{ kind: params.kind, cat: params.cat, acct: params.acct, dir: params.dir }} {...formData} />
-
-        <Panel
-          title="Bills"
-          className="shop-monthly"
-          aside={
-            statuses.length > 0 ? (
-              <span>
-                {statuses.filter((s) => s.state === "paid").length} of {statuses.length}
-              </span>
-            ) : (
-              <Link href="/bills" className="underline">
-                Set up
-              </Link>
-            )
-          }
-        >
-          {statuses.length === 0 ? (
-            <p className="text-muted">
-              Pay, rent and bills that come round on a schedule are listed here by due date, one tap to log each. Add
-              them in{" "}
-              <Link href="/bills" className="text-blue underline">
-                Bill&apos;s PC
-              </Link>
-              .
-            </p>
+          {/* What has gone in today, so you can see at a glance whether something is already logged. */}
+          <Panel title="Today" className="shop-today" aside={<span>{money(spentToday)} spent</span>}>
+          {todays.length === 0 ? (
+            <p className="text-muted">Nothing logged yet.</p>
           ) : (
-            <ul className="bills">
-              {statuses.map((s) => {
-                const c = categories.find((cat) => cat.id === s.bill.category_id);
-                return (
-                  <li key={s.bill.id} data-state={s.state}>
-                    <span className="min-w-0 break-words">
-                      <CategoryIcon icon={c?.icon ?? "poke-ball"} size={24} />
-                      {s.bill.name}
-                    </span>
-                    <span className="bill-due">{dueLabel(s, today())}</span>
-                    {s.state === "paid" ? (
-                      <span className="bill-paid text-green">{money(s.paid)}</span>
-                    ) : (
-                      <form action={payBill}>
-                        <input type="hidden" name="bill_id" value={s.bill.id} />
-                        <input type="hidden" name="m" value={month} />
-                        {/* Catching up on another month: the date starts on the due date and can be changed. */}
-                        {!thisMonth && (
-                          <input name="occurred_on" type="date" defaultValue={s.due} aria-label={`Date ${s.bill.name} was paid`} className="field" />
-                        )}
-                        <input
-                          name="amount"
-                          inputMode="decimal"
-                          autoComplete="off"
-                          required
-                          defaultValue={s.bill.amount ?? (lastPaid(s.bill.id) || undefined)}
-                          placeholder="Amount"
-                          aria-label={`Amount for ${s.bill.name}`}
-                          className="field"
-                        />
-                        <SubmitButton className="btn" pending="…" sfx="none">
-                          {c?.kind === "income" ? "Log" : "Pay"}
-                        </SubmitButton>
-                      </form>
-                    )}
-                  </li>
-                );
-              })}
+            <ul className="entries by-day scroll-list">
+              {todays.map((t) => (
+                <li key={t.id}>
+                  <PopupLink href={`/log?m=${month}&edit=${t.id}`} className="" label={`Edit ${t.note ?? t.category.name}`}>
+                    <EntryWhat entry={t} />
+                    <EntryAmount entry={t} />
+                  </PopupLink>
+                </li>
+              ))}
             </ul>
           )}
-          {/* What has gone in today, so you can see at a glance whether something is already logged. */}
-          <section className="shop-today" aria-label="Today">
-            <h3 className="day-head">
-              <span>Today</span>
-              <span>{money(spentToday)} spent</span>
-            </h3>
-            {todays.length === 0 ? (
-              <p className="px-2 pt-1 text-muted">Nothing logged yet.</p>
+          </Panel>
+        </div>
+
+        <div className="shop-side">
+          {/* The month in four lines, each following from the one above. */}
+          <Panel title={thisMonth ? "This month" : monthLabel(month)} className="shop-status">
+            <dl className="month-box">
+              <dt>In your accounts</dt>
+              <dd>{money(summary.balance)}</dd>
+              <dt>Left of this month&apos;s pay</dt>
+              <dd className={summary.remaining < 0 ? "text-red" : ""}>{money(summary.remaining)}</dd>
+              <dt>Bills still to pay</dt>
+              <dd>{owed > 0 ? `−${money(owed)}` : unpriced > 0 ? "?" : "None"}</dd>
+              {unpriced > 0 && (
+                <dt className="note">
+                  {owed > 0 ? "Plus" : "There is"} {unpriced} with no set amount
+                </dt>
+              )}
+              <dt className="sum">Free after bills</dt>
+              <dd className={`sum ${afterBills < 0 ? "text-red" : ""}`}>{money(afterBills)}</dd>
+            </dl>
+          </Panel>
+
+          <Panel
+            title="Bills"
+            className="shop-monthly"
+            aside={
+              statuses.length > 0 ? (
+                <span>
+                  {statuses.filter((s) => s.state === "paid").length} of {statuses.length}
+                </span>
+              ) : (
+                <Link href="/bills" className="underline">
+                  Set up
+                </Link>
+              )
+            }
+          >
+            {statuses.length === 0 ? (
+              <p className="text-muted">
+                Pay, rent and bills that come round on a schedule are listed here by due date, one tap to log each. Add
+                them in{" "}
+                <Link href="/bills" className="text-blue underline">
+                  Bill&apos;s PC
+                </Link>
+                .
+              </p>
             ) : (
-              <ul className="entries by-day">
-                {todays.map((t) => (
-                  <li key={t.id}>
-                    <PopupLink href={`/log?m=${month}&edit=${t.id}`} className="" label={`Edit ${t.note ?? t.category.name}`}>
-                      <EntryWhat entry={t} />
-                      <EntryAmount entry={t} />
-                    </PopupLink>
-                  </li>
-                ))}
+              <ul className="bills scroll-list">
+                {listed.map((s) => {
+                  const c = categories.find((cat) => cat.id === s.bill.category_id);
+                  return (
+                    <li key={s.bill.id} data-state={s.state}>
+                      <span className="min-w-0 break-words">
+                        <CategoryIcon icon={c?.icon ?? "poke-ball"} size={24} />
+                        {s.bill.name}
+                      </span>
+                      <span className="bill-due">{dueLabel(s, today())}</span>
+                      {s.state === "paid" ? (
+                        <span className="bill-paid text-green">{money(s.paid)}</span>
+                      ) : (
+                        <form action={payBill}>
+                          <input type="hidden" name="bill_id" value={s.bill.id} />
+                          <input type="hidden" name="m" value={month} />
+                          {/* Catching up on another month: the date starts on the due date and can be changed. */}
+                          {!thisMonth && (
+                            <input name="occurred_on" type="date" defaultValue={s.due} aria-label={`Date ${s.bill.name} was paid`} className="field" />
+                          )}
+                          <input
+                            name="amount"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            required
+                            defaultValue={s.bill.amount ?? (lastPaid(s.bill.id) || undefined)}
+                            placeholder="Amount"
+                            aria-label={`Amount for ${s.bill.name}`}
+                            className="field"
+                          />
+                          <SubmitButton className="btn" pending="…" sfx="none">
+                            {c?.kind === "income" ? "Log" : "Pay"}
+                          </SubmitButton>
+                        </form>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
-          </section>
-        </Panel>
+          </Panel>
+        </div>
       </div>
 
       {savedAmount > 0 && savedCategory && params.id && !editing && (
