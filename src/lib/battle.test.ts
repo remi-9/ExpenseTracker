@@ -341,3 +341,48 @@ describe("opponent choices", () => {
     expect(healed).toBeLessThan(0.7);
   });
 });
+
+describe("weather", () => {
+  const roll = { crit: false, roll: 1 };
+  const fire = hit({ type: 10 });
+  const water = hit({ type: 11 });
+  const still = [mon({ moves: [POKE], spe: 90 })];
+
+  test("rain strengthens Water moves and weakens Fire moves", () => {
+    const plain = calcDamage(mon(), mon(), water, chart, roll).damage;
+    expect(calcDamage(mon(), mon(), water, chart, { ...roll, weather: "rain" }).damage).toBeGreaterThan(plain);
+    expect(calcDamage(mon(), mon(), fire, chart, { ...roll, weather: "rain" }).damage).toBeLessThan(calcDamage(mon(), mon(), fire, chart, roll).damage);
+  });
+
+  test("harsh sun does the opposite", () => {
+    expect(calcDamage(mon(), mon(), fire, chart, { ...roll, weather: "sun" }).damage).toBeGreaterThan(calcDamage(mon(), mon(), fire, chart, roll).damage);
+    expect(calcDamage(mon(), mon(), water, chart, { ...roll, weather: "sun" }).damage).toBeLessThan(calcDamage(mon(), mon(), water, chart, roll).damage);
+  });
+
+  test("no weather changes nothing", () => {
+    expect(calcDamage(mon(), mon(), hit(), chart, { ...roll, weather: "rain" }).damage).toBe(calcDamage(mon(), mon(), hit(), chart, roll).damage);
+  });
+
+  test("a sandstorm wears down both sides at the end of a turn, but not Rock types", () => {
+    const after = play(open(still, [mon({ name: "Foe", moves: [POKE], types: [6] })], { weather: "sand" }), move(0));
+    expect(after.party[0].hp).toBeLessThan(100 - 6);
+    expect(after.foes[0].hp).toBeGreaterThan(100 - 6);
+  });
+
+  test("hail spares Ice types", () => {
+    const after = play(open([mon({ moves: [POKE], types: [15] })], [mon({ name: "Foe", moves: [POKE] })], { weather: "hail" }), move(0));
+    expect(after.party[0].hp).toBeGreaterThan(after.foes[0].hp);
+  });
+
+  test("Safety Goggles keep your side out of it", () => {
+    const bare = play(open(still, [mon({ name: "Foe", moves: [POKE] })], { weather: "sand" }), move(0));
+    const safe = play(open(still, [mon({ name: "Foe", moves: [POKE] })], { weather: "sand", goggles: true }), move(0));
+    expect(safe.party[0].hp).toBeGreaterThan(bare.party[0].hp);
+    expect(safe.foes[0].hp).toBe(bare.foes[0].hp);
+  });
+
+  test("the battle opens by saying what the weather is", () => {
+    const opened = openBattle({ kind: "wild", party: still, foes: [mon()], potions: 0, seed: 1, weather: "rain" }, chart);
+    expect(opened.frames.some((f) => f.text === "It is raining.")).toBe(true);
+  });
+});

@@ -6,12 +6,16 @@ import {
   ABILITIES,
   ITEMS,
   STAT_NAME,
+  WEATHER,
   effectiveness,
+  weatherHurts,
+  weatherMult,
   type Battler,
   type EncounterKind,
   type Move,
   type Stat,
   type Status,
+  type Weather,
 } from "./fight";
 import { draw } from "./rng";
 
@@ -33,6 +37,10 @@ export type BattleState = {
   rivalName?: string;
   /** The opponent switched last turn, so it will not switch again straight away. */
   foeSwitched?: boolean;
+  /** The area's weather, if it has any. */
+  weather?: Weather;
+  /** Your side is kept safe from the weather's wear (the Safety Goggles relic). */
+  goggles?: boolean;
 };
 
 /** One beat of a turn as the screen should show it. */
@@ -77,7 +85,7 @@ export function calcDamage(
   defender: Battler,
   move: Move,
   chart: number[][],
-  { crit, roll }: { crit: boolean; roll: number },
+  { crit, roll, weather }: { crit: boolean; roll: number; weather?: Weather },
 ): { damage: number; eff: number } {
   const eff = matchup(move, defender, chart);
   if (eff === 0 || move.power <= 0) return { damage: 0, eff };
@@ -93,7 +101,7 @@ export function calcDamage(
   if (PINCH[attacker.ability] === move.type && attacker.hp <= attacker.maxHp / 3) power *= 1.5;
 
   const base = Math.floor((((2 * attacker.level) / 5 + 2) * power * atk) / def / 50) + 2;
-  let mult = eff * roll * (crit ? 1.5 : 1);
+  let mult = eff * roll * (crit ? 1.5 : 1) * weatherMult(weather, move.type);
   if (attacker.types.includes(move.type)) mult *= attacker.ability === "adaptability" ? 2 : 1.5;
   if (attacker.item === "muscle-band") mult *= 1.15;
   if (attacker.item === "life-orb") mult *= 1.3;
@@ -252,7 +260,7 @@ function perform(c: Ctx, side: Side, move: Move) {
     const critChance = (user.item === "scope-lens" ? 1 / 4 : 1 / 16) * (move.highCrit ? 2 : 1);
     const crit = chance(c, critChance);
     const roll = 0.85 + draw(c.s) * 0.15;
-    const hit = calcDamage(user, target, move, c.chart, { crit, roll });
+    const hit = calcDamage(user, target, move, c.chart, { crit, roll, weather: c.s.weather });
     frame(c, { fx: [side, "lunge"], ms: 180 });
     if (hit.eff === 0) return say(c, `It doesn't affect ${label(c, other(side))}…`);
 
@@ -349,6 +357,8 @@ function endOfTurn(c: Ctx) {
     if (b.hp <= 0) continue;
     if (b.status === "poison") chip(c, side, b.maxHp / 8, `${label(c, side)} is hurt by poison!`);
     if (b.status === "burn") chip(c, side, b.maxHp / 16, `${label(c, side)} is hurt by its burn!`);
+    if (b.hp > 0 && weatherHurts(c.s.weather, b.types) && !(side === "me" && c.s.goggles))
+      chip(c, side, b.maxHp / 16, `${label(c, side)} ${WEATHER[c.s.weather!].hurts}`);
     if (b.hp <= 0 || b.hp >= b.maxHp) continue;
     if (b.item === "leftovers") {
       heal(c, side, b.maxHp / 16);
@@ -383,7 +393,7 @@ function foeChoice(c: Ctx): { move: Move } | { to: number } {
 
 /** Start a battle. The opening frames cover anything that happens as both sides come out. */
 export function openBattle(
-  setup: Pick<BattleState, "kind" | "party" | "foes" | "potions" | "seed" | "rivalName">,
+  setup: Pick<BattleState, "kind" | "party" | "foes" | "potions" | "seed" | "rivalName" | "weather" | "goggles">,
   chart: number[][],
 ): { state: BattleState; frames: Frame[] } {
   const fresh = (b: Battler): Battler => ({ ...b, heals: 2, stages: { atk: 0, def: 0, spe: 0 } });
@@ -403,6 +413,7 @@ export function openBattle(
     sfx: s.kind === "boss" ? "boss" : "appear",
     ms: 1100,
   });
+  if (s.weather) say(c, WEATHER[s.weather].opens, 800);
   // The faster one's entry ability goes first.
   const order: Side[] = speedOf(active(c, "me")) >= speedOf(active(c, "foe")) ? ["me", "foe"] : ["foe", "me"];
   for (const side of order) enter(c, side);

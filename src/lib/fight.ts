@@ -455,21 +455,50 @@ export const boostsFrom = (boons: Boons): Boosts => ({
 
 // ---- Areas and opponents -------------------------------------------------------------
 
-/** Each area lasts five floors, has its own backdrop, and favours certain types. */
-export const BIOMES = [
+/**
+ * The weather over a battle. Rain and sun each favour one type's moves and blunt the
+ * other's; a sandstorm and hail wear down everyone not at home in them.
+ */
+export type Weather = "rain" | "sun" | "sand" | "hail";
+export const WEATHER: Record<Weather, { name: string; opens: string; text: string; boosts?: number; blunts?: number; spares?: number[]; hurts?: string }> = {
+  rain: { name: "Rain", opens: "It is raining.", text: "Water moves hit half again as hard, Fire moves half as hard.", boosts: 11, blunts: 10 },
+  sun: { name: "Harsh sun", opens: "The sun is harsh.", text: "Fire moves hit half again as hard, Water moves half as hard.", boosts: 10, blunts: 11 },
+  sand: {
+    name: "Sandstorm",
+    opens: "A sandstorm is blowing.",
+    text: "Wears down everyone but Rock, Ground and Steel types each turn.",
+    spares: [5, 6, 9],
+    hurts: "is buffeted by the sandstorm!",
+  },
+  hail: { name: "Hail", opens: "It is hailing.", text: "Wears down everyone but Ice types each turn.", spares: [15], hurts: "is pelted by hail!" },
+};
+/** How much the weather changes a move of this type: 1.5, 0.5 or 1. */
+export const weatherMult = (weather: Weather | undefined, moveType: number) => {
+  if (!weather) return 1;
+  const w = WEATHER[weather];
+  return w.boosts === moveType ? 1.5 : w.blunts === moveType ? 0.5 : 1;
+};
+/** Whether the weather wears this Pokémon down at the end of a turn. */
+export const weatherHurts = (weather: Weather | undefined, types: number[]) => {
+  const spares = weather && WEATHER[weather].spares;
+  return !!spares && !types.some((t) => spares.includes(t));
+};
+
+/** Each area lasts five floors, has its own backdrop, favours certain types, and may have its own weather. */
+export const BIOMES: { name: string; bg: string; types: number[]; weather?: Weather }[] = [
   { name: "Route 1", bg: "route", types: [1, 3, 7, 12] },
   { name: "Flower Meadow", bg: "meadow", types: [12, 7, 18, 1] },
   { name: "Deep Forest", bg: "forest", types: [12, 7, 4] },
-  { name: "Riverbank", bg: "river", types: [11, 12, 7] },
-  { name: "Sunny Beach", bg: "beach", types: [11, 5, 3] },
+  { name: "Riverbank", bg: "river", types: [11, 12, 7], weather: "rain" },
+  { name: "Sunny Beach", bg: "beach", types: [11, 5, 3], weather: "sun" },
   { name: "City Streets", bg: "city", types: [13, 9, 4, 14, 17] },
   { name: "Rocky Pass", bg: "mountain", types: [6, 2, 3, 5] },
-  { name: "Desert", bg: "desert", types: [5, 10, 6] },
+  { name: "Desert", bg: "desert", types: [5, 10, 6], weather: "sand" },
   { name: "Cavern", bg: "earthycave", types: [6, 5, 17] },
   { name: "Damp Cave", bg: "dampcave", types: [11, 4, 8] },
-  { name: "Thunder Plains", bg: "thunderplains", types: [13, 3] },
-  { name: "Ice Cave", bg: "icecave", types: [15, 11] },
-  { name: "Volcano", bg: "volcanocave", types: [10, 6, 16] },
+  { name: "Thunder Plains", bg: "thunderplains", types: [13, 3], weather: "rain" },
+  { name: "Ice Cave", bg: "icecave", types: [15, 11], weather: "hail" },
+  { name: "Volcano", bg: "volcanocave", types: [10, 6, 16], weather: "sun" },
   { name: "Deep Sea", bg: "deepsea", types: [11, 14, 16] },
 ];
 export const FLOORS_PER_BIOME = 5;
@@ -530,10 +559,12 @@ export function buildEncounter(
   rng: Seeded,
   /** Types the champion's team is built from, instead of the area's. */
   themed?: number[],
+  /** Types the ace trainers' teams are built from: the categories you overspent in. */
+  over?: number[],
 ): Encounter {
   const biome = biomeAt(floor);
   const final = kind === "boss" && isFinalFloor(floor);
-  const types = final && themed?.length ? themed : biome.types;
+  const types = final && themed?.length ? themed : kind === "elite" && over?.length ? over : biome.types;
   // Wild Pokémon sit a little under your team (which gains a level per win); trainers and leaders above.
   const above = { wild: 0, trainer: 1, elite: 2, boss: 3 }[kind] + (final ? 1 : 0);
   const level = Math.max(2, Math.min(100, startLevel + floor - 4 + above));
