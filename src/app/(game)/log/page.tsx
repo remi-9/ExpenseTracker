@@ -163,7 +163,7 @@ export default async function LogPage({
             <dl className="month-box">
               <dt>In your accounts</dt>
               <dd>{money(summary.balance)}</dd>
-              <dt>Left of this month&apos;s pay</dt>
+              <dt title="What is left of this month's pay after spending and saving">Left from pay</dt>
               <dd className={summary.remaining < 0 ? "text-red" : ""}>{money(summary.remaining)}</dd>
               <dt>Bills still to pay</dt>
               <dd>{owed > 0 ? `−${money(owed)}` : unpriced > 0 ? "?" : "None"}</dd>

@@ -2019,9 +2019,11 @@ a.pc-cell:focus-visible,
 }
 .month-box dt {
   color: var(--muted);
+  white-space: nowrap;
 }
 .month-box .note {
   grid-column: 1 / -1;
+  white-space: normal;
   margin-top: -0.3rem;
   font-size: 1rem;
 }
@@ -2648,6 +2650,10 @@ legend > .kind-cats {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+}
+/* Room between the amount and its button. */
+.bills form {
+  gap: 0.6rem;
 }
 .bills .field {
   width: 6.5rem;
