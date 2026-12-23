@@ -3969,6 +3969,45 @@ dialog.popup::backdrop {
   }
 }
 
+/* ---- Battle camp: the start of an expedition ---------------------------------------- */
+/* The ways to set out on the left; the team and the record beside them. */
+.camp,
+.camp-main,
+.camp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .camp {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+    gap: 2rem 2.5rem;
+  }
+}
+.conditions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.conditions li {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+}
+.conditions .chip {
+  justify-content: space-between;
+}
+@media (max-width: 639px) {
+  .conditions li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
 /* ---- Bill's PC: the bill list beside the picked bill's facts ------------------------- */
 .bill-pc {
   display: grid;

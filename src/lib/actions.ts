@@ -811,13 +811,19 @@ export async function endRun(summary: RunSummary | null): Promise<void> {
   if (!user) return;
   await supabase.from("expedition_saves").delete().eq("user_id", user.id);
   if (summary) {
-    await supabase.from("expedition_runs").insert({
+    const row = {
       floor: Math.max(1, Math.floor(summary.floor)),
       wins: Math.max(0, Math.floor(summary.wins)),
       cleared: !!summary.cleared,
       caught: summary.caught.filter((dex) => Number.isInteger(dex) && dex >= 1 && dex <= MAX_DEX),
       party: summary.party.slice(0, 6).map(({ dex, kos }) => ({ dex, kos })),
-    });
+    };
+    const heat = Math.max(0, Math.floor(summary.heat ?? 0));
+    const daily = summary.daily && isDate(summary.daily) ? summary.daily : null;
+    // Heat and the daily date need migration 0006; a plain run is recorded the same way either side of it.
+    const extra = heat > 0 || daily ? { heat, daily } : {};
+    const { error } = await supabase.from("expedition_runs").insert({ ...row, ...extra });
+    if (error?.code === NO_SUCH_COLUMN) await supabase.from("expedition_runs").insert(row);
     revalidatePath("/", "layout");
   }
 }

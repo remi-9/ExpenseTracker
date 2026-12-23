@@ -74,6 +74,11 @@ export default async function BattlePage({ searchParams }: { searchParams: Promi
   const topName = categories.find((c) => c.id === topHit?.category_id)?.name;
   const finalType = topName ? themeType(topName) : null;
 
+  // Budgets blown this month come back as the ace trainers' teams.
+  const quests = getQuests(categories, totals, month);
+  const over = quests.filter((q) => !q.saving && q.done > q.target).map((q) => q.category.name);
+  const overTypes = [...new Set(over.map(themeType))];
+
   // Bills paid on time, with nothing overdue, earn an Amulet Coin for the run.
   const amulet = amuletEarned(billsFor(month, bills, payments, today()));
 
@@ -98,6 +103,20 @@ export default async function BattlePage({ searchParams }: { searchParams: Promi
         items.length > 0
           ? `Held items from your badges: ${items.map((id) => ITEMS[id].name).join(", ")}.`
           : `Every four badges adds a held item. You have ${badges}.`,
+    },
+    {
+      icon: "protein",
+      text:
+        questsDone > 0
+          ? `${Math.min(3, questsDone)} team ${Math.min(3, questsDone) === 1 ? "upgrade" : "upgrades"} to start with: one for each finished quest, up to three.`
+          : "Each finished budget or savings quest sends a team upgrade along, up to three.",
+    },
+    {
+      icon: "black-belt",
+      text:
+        over.length > 0
+          ? `Ace trainers bring ${overTypes.map((t) => TYPES[t]).join(" and ")} teams, from going over budget on ${over.join(", ")}.`
+          : "Go over a budget and the ace trainers build their teams around it.",
     },
     {
       icon: "amulet-coin",
@@ -128,7 +147,10 @@ export default async function BattlePage({ searchParams }: { searchParams: Promi
         items,
         amulet,
         finalType,
+        questBoons: questsDone,
+        overTypes,
       }}
+      today={today()}
       supplies={supplies}
       balls={Math.max(0, player.entries - caught.length)}
       wild={wild >= 1 && wild <= MAX_DEX ? wild : undefined}

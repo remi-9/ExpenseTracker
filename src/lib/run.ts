@@ -3,16 +3,19 @@
 // seed, so it can be saved after every step and resumed exactly where it stopped.
 import { isOver, openBattle, takeTurn, type Action, type BattleState, type Frame } from "./battle";
 import {
+  BIOMES,
   BOONS,
   FLOORS_PER_BIOME,
   ITEM_IDS,
   ITEMS,
+  biomeAt,
   boostsFrom,
   buildEncounter,
   evolvedForm,
   isFinalFloor,
   learnable,
   makeBattler,
+  pickSpecies,
   type BattleData,
   type Battler,
   type BoonId,
@@ -20,6 +23,7 @@ import {
   type EncounterKind,
   type ItemId,
   type Move,
+  type Weather,
 } from "./fight";
 import { draw, drawInt, drawOne, drawSome, type Seeded } from "./rng";
 
@@ -106,6 +110,30 @@ export const EVENTS = {
     text: "A trainers' school has a free lesson running.",
     choices: ["Join the sparring", "Sell your notes afterwards"],
   },
+  nurse: {
+    text: "A travelling nurse has set up a tent. “Full treatment is 60 coins. A check-up is free.”",
+    choices: ["Pay 60 coins for the full treatment", "Take the free check-up"],
+  },
+  gambler: {
+    text: "A gambler flips a coin over his knuckles. “100 coins says you can't call it.”",
+    choices: ["Bet 100 coins", "Keep walking"],
+  },
+  egg: {
+    text: "An egg sits alone in a nest of leaves. It is warm, and it is moving.",
+    choices: ["Take it with you", "Leave it, and check the nest for coins"],
+  },
+  trader: {
+    text: "A collector eyes what your team is holding. “I'll swap you something rarer for one of those.”",
+    choices: ["Swap a held item, sight unseen", "Decline, and sell him directions"],
+  },
+  well: {
+    text: "A wishing well. The water is clear, and coins glint at the bottom.",
+    choices: ["Throw in 50 coins and wish", "Drink and rest"],
+  },
+  ruins: {
+    text: "Ruins, half buried. Carvings on one wall show a move nobody teaches any more.",
+    choices: ["Dig through the rubble to study it", "Sketch the wall and sell the sketch"],
+  },
 } as const;
 export type EventId = keyof typeof EVENTS;
 
@@ -120,7 +148,53 @@ export type Phase =
   | { name: "tutor"; options: { move: Move; who: number }[] }
   | { name: "shop"; stock: ShopItem[] }
   | { name: "event"; id: EventId }
+  /** After a gym: one relic of three, then the usual reward. */
+  | { name: "relic"; options: RelicId[]; then: { note: string; options: Reward[] } }
   | { name: "over" };
+
+// ---- Relics --------------------------------------------------------------------------
+// One is offered after every gym and lasts the whole run. Unlike a held item it belongs
+// to the run, not to a Pokémon, and changes how the run is played. Two of them trade
+// something away for what they give.
+
+export const RELICS = [
+  { id: "lucky-egg", name: "Lucky Egg", text: "Every third win is worth a second level.", trade: false },
+  { id: "shell-bell", name: "Shell Bell", text: "The team gets 25% of its HP back after a battle, not 15%.", trade: false },
+  { id: "coin-case", name: "Coin Case", text: "Everything in the Poké Mart costs a quarter less.", trade: false },
+  { id: "big-root", name: "Big Root", text: "A Pokémon Center heals twice as much.", trade: false },
+  { id: "safety-goggles", name: "Safety Goggles", text: "Sandstorms and hail never wear your team down.", trade: false },
+  { id: "soothe-bell", name: "Soothe Bell", text: "The bold choice at an odd stop never costs HP.", trade: false },
+  { id: "choice-band", name: "Choice Band", text: "+25% attack for the whole team, but Pokémon Centers heal half as much.", trade: true },
+  { id: "macho-brace", name: "Macho Brace", text: "+2 levels for the whole team right now, but wins pay half the coins.", trade: true },
+] as const;
+export type RelicId = (typeof RELICS)[number]["id"];
+
+// ---- Conditions ----------------------------------------------------------------------
+// Opt-in ways to make a run harder, open once the champion has been beaten. Each adds
+// heat, and the heat of a cleared run goes on your record.
+
+export const CONDITIONS = [
+  { id: "strong", name: "Tougher foes", text: "Every opponent is two levels higher.", heat: 2 },
+  { id: "thin", name: "Thin wallet", text: "Wins pay half the coins.", heat: 1 },
+  { id: "norest", name: "Short rests", text: "Pokémon Centers heal half as much.", heat: 1 },
+  { id: "bare", name: "Bare start", text: "Start with no Potions and no perks.", heat: 1 },
+  { id: "storm", name: "Storm season", text: "Every area has a sandstorm or hail.", heat: 1 },
+] as const;
+export type ConditionId = (typeof CONDITIONS)[number]["id"];
+export const heatOf = (ids: readonly ConditionId[] = []) => CONDITIONS.filter((c) => ids.includes(c.id)).reduce((sum, c) => sum + c.heat, 0);
+
+// ---- The daily expedition ------------------------------------------------------------
+// One map a day, the same every time you look at it, with one condition drawn for the
+// day. One try: the floor you reach is the day's result.
+
+/** A seed from a date (YYYY-MM-DD): the same day always gives the same run. */
+export function dailySeed(date: string): number {
+  let hash = 2166136261;
+  for (const ch of date) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
+  return hash & 0x7fffffff;
+}
+/** The condition every daily run of that date is played under. */
+export const dailyTwist = (date: string): ConditionId => CONDITIONS[dailySeed(`twist ${date}`) % CONDITIONS.length].id;
 
 export type Run = {
   v: 3;
@@ -153,6 +227,14 @@ export type Run = {
   /** Lines about what just happened, shown on the next screen. */
   news: string[];
   phase: Phase;
+  /** Relics picked up after gyms. Missing on a run saved before relics existed. */
+  relics?: RelicId[];
+  /** The conditions the run is played under. */
+  conditions?: ConditionId[];
+  /** The date of the daily expedition this is, if it is one. */
+  daily?: string;
+  /** Types of the categories you overspent in: what the ace trainers bring. */
+  overTypes?: number[];
 };
 
 /** What your budget and your past runs give a new run. */
@@ -168,6 +250,11 @@ export type RunSetup = {
   amulet: boolean;
   finalType: number | null;
   perks: PerkId[];
+  /** Finished budget and savings quests: each sends one team upgrade along, up to three. */
+  questBoons?: number;
+  overTypes?: number[];
+  conditions?: ConditionId[];
+  daily?: string;
 };
 
 export type RunCtx = { data: BattleData; names: string[] };
@@ -179,9 +266,28 @@ const standing = (p: Battler) => p.hp > 0;
 const healBy = (p: Battler, share: number): Battler =>
   standing(p) ? { ...p, hp: Math.min(p.maxHp, p.hp + Math.ceil(p.maxHp * share)) } : p;
 
+export const hasRelic = (run: Run, id: RelicId) => !!run.relics?.includes(id);
+export const hasCondition = (run: Run, id: ConditionId) => !!run.conditions?.includes(id);
+/** The team's stat boosts: its upgrades, and the Choice Band if it is carried. */
+const runBoosts = (r: Run) => {
+  const boosts = boostsFrom(r.boons);
+  return hasRelic(r, "choice-band") ? { ...boosts, atk: boosts.atk * 1.25 } : boosts;
+};
+/** The weather over battles on the run's floor: the area's own, or a storm under Storm season. */
+export function weatherOf(run: Run): Weather | undefined {
+  const area = Math.floor((run.floor - 1) / FLOORS_PER_BIOME);
+  if (hasCondition(run, "storm")) return area % 2 === 0 ? "sand" : "hail";
+  return BIOMES[area % BIOMES.length].weather;
+}
+/** The share of its HP a Pokémon Center gives back. */
+export const restShare = (run: Run) =>
+  Math.min(1, 0.5 * (hasRelic(run, "big-root") ? 2 : 1) * (hasRelic(run, "choice-band") ? 0.5 : 1) * (hasCondition(run, "norest") ? 0.5 : 1));
+/** What a win's coins are multiplied by. */
+const coinShare = (run: Run) => (run.amulet ? 1.5 : 1) * (hasRelic(run, "macho-brace") ? 0.5 : 1) * (hasCondition(run, "thin") ? 0.5 : 1);
+
 /** Rebuild the team at the run's level and upgrades, keeping HP share, moves and items. */
 function rebuild(r: Run, ctx: RunCtx, evolve: boolean) {
-  const boosts = boostsFrom(r.boons);
+  const boosts = runBoosts(r);
   r.party = r.party.map((p) => {
     const dex = evolve ? evolvedForm(ctx.data, p.dex, r.level) : p.dex;
     const name = dex === p.dex ? p.name : nameOf(ctx, dex);
@@ -211,7 +317,9 @@ export function reachable(run: Run): MapNode[] {
 }
 
 export function startRun(setup: RunSetup, ctx: RunCtx, seed: number): Run {
-  const has = (perk: PerkId) => setup.perks.includes(perk);
+  const conditions = setup.conditions ?? [];
+  const bare = conditions.includes("bare");
+  const has = (perk: PerkId) => !bare && setup.perks.includes(perk);
   const level = Math.min(100, setup.level + (has("levels") ? 2 : 0));
   const r: Run = {
     v: 3,
@@ -227,7 +335,7 @@ export function startRun(setup: RunSetup, ctx: RunCtx, seed: number): Run {
       const b = makeBattler(dex, level, ctx.data, nameOf(ctx, dex));
       return setup.tired ? { ...b, hp: Math.ceil(b.maxHp * 0.7) } : b;
     }),
-    potions: setup.potions + (has("potion") ? 1 : 0),
+    potions: bare ? 0 : setup.potions + (has("potion") ? 1 : 0),
     coins: has("coins") ? 100 : 0,
     boons: {},
     wins: 0,
@@ -237,6 +345,10 @@ export function startRun(setup: RunSetup, ctx: RunCtx, seed: number): Run {
     cleared: false,
     news: [],
     phase: { name: "map" },
+    relics: [],
+    conditions,
+    daily: setup.daily,
+    overTypes: setup.overTypes ?? [],
   };
   setup.items.forEach((item, i) => {
     if (r.party[i]) r.party[i].item = item;
@@ -246,6 +358,13 @@ export function startRun(setup: RunSetup, ctx: RunCtx, seed: number): Run {
     if (bare) bare.item = drawOne(r, ITEM_IDS.filter((id) => !ITEMS[id].rare));
   }
   r.nodes = buildArea(r);
+  // Finished quests send upgrades along. Drawn after the map, so the map a seed gives does not depend on them.
+  const sent = drawSome(r, ["protein", "iron", "carbos", "hp-up"] as const, Math.min(3, setup.questBoons ?? 0));
+  for (const id of sent) r.boons[id] = (r.boons[id] ?? 0) + 1;
+  if (sent.length > 0) {
+    rebuild(r, ctx, false);
+    r.news.push(`Your finished quests sent along: ${sent.map((id) => BOONS.find((b) => b.id === id)!.name).join(", ")}.`);
+  }
   return r;
 }
 
@@ -270,13 +389,14 @@ export function enterNode(run: Run, id: number, ctx: RunCtx): { run: Run; frames
 
   switch (node.kind) {
     case "rest":
-      r.party = r.party.map((p) => ({ ...p, hp: Math.min(p.maxHp, Math.max(p.hp, 0) + Math.ceil(p.maxHp / 2)) }));
+      r.party = r.party.map((p) => ({ ...p, hp: Math.min(p.maxHp, Math.max(p.hp, 0) + Math.ceil(p.maxHp * restShare(r))) }));
       r.news.push("Your team rested at the Pokémon Center.");
       advance(r);
       break;
     case "shop": {
-      const items = drawSome(r, ITEM_IDS, 2).map((item): ShopItem => ({ id: item, price: itemPrice(item) }));
-      const basics = (["potion", "revive", "rare-candy"] as const).map((item): ShopItem => ({ id: item, price: PRICES[item] }));
+      const cut = (price: number) => (hasRelic(r, "coin-case") ? Math.floor(price * 0.75) : price);
+      const items = drawSome(r, ITEM_IDS, 2).map((item): ShopItem => ({ id: item, price: cut(itemPrice(item)) }));
+      const basics = (["potion", "revive", "rare-candy"] as const).map((item): ShopItem => ({ id: item, price: cut(PRICES[item]) }));
       r.phase = { name: "shop", stock: [...basics, ...items] };
       break;
     }
@@ -293,7 +413,8 @@ export function enterNode(run: Run, id: number, ctx: RunCtx): { run: Run; frames
       break;
     default: {
       const themed = r.finalType ? [r.finalType] : undefined;
-      const encounter = buildEncounter(node.kind as EncounterKind, r.floor, r.startLevel, ctx.data, ctx.names, r, themed);
+      const harder = hasCondition(r, "strong") ? 2 : 0;
+      const encounter = buildEncounter(node.kind as EncounterKind, r.floor, r.startLevel + harder, ctx.data, ctx.names, r, themed, r.overTypes);
       const opened = openBattle(
         {
           kind: encounter.kind,
@@ -302,6 +423,8 @@ export function enterNode(run: Run, id: number, ctx: RunCtx): { run: Run; frames
           potions: r.potions,
           seed: drawInt(r, 0x7fffffff),
           rivalName: encounter.rival?.name,
+          weather: weatherOf(r),
+          goggles: hasRelic(r, "safety-goggles"),
         },
         ctx.data.chart,
       );
@@ -369,7 +492,7 @@ export function afterBattle(run: Run, ctx: RunCtx): Run {
     const dex = battle.foes[battle.foe].dex;
     r.caught.push(dex);
     if (r.party.length < 6) {
-      r.party.push(makeBattler(dex, r.level, ctx.data, nameOf(ctx, dex), boostsFrom(r.boons)));
+      r.party.push(makeBattler(dex, r.level, ctx.data, nameOf(ctx, dex), runBoosts(r)));
       r.news.push(`${nameOf(ctx, dex)} joined your team.`);
     } else r.news.push(`${nameOf(ctx, dex)} was sent to the PC. Your team is full.`);
     advance(r);
@@ -377,12 +500,12 @@ export function afterBattle(run: Run, ctx: RunCtx): Run {
   }
 
   r.wins++;
-  r.level = Math.min(100, r.level + 1);
+  r.level = Math.min(100, r.level + 1 + (hasRelic(r, "lucky-egg") && r.wins % 3 === 0 ? 1 : 0));
   rebuild(r, ctx, true);
   // The team catches its breath after every battle: 15% HP back for anyone still standing.
-  r.party = r.party.map((p) => healBy(p, 0.15));
+  r.party = r.party.map((p) => healBy(p, hasRelic(r, "shell-bell") ? 0.25 : 0.15));
   const [base, perFloor] = COINS[kind];
-  const coins = Math.floor((base + r.floor * perFloor) * (r.amulet ? 1.5 : 1));
+  const coins = Math.floor((base + r.floor * perFloor) * coinShare(r));
   r.coins += coins;
   r.news.push(`You won ${coins} coins.`);
 
@@ -397,11 +520,29 @@ export function afterBattle(run: Run, ctx: RunCtx): Run {
       r.news.push("You beat the champion! The run is cleared. Keep climbing for as long as you like.");
     }
   }
-  r.phase = {
-    name: "reward",
+  const reward = {
     note: kind === "boss" ? "The gym leader healed your team. Choose a reward." : "Choose a reward.",
     options: rollRewards(r, kind),
   };
+  // A gym also gives up a relic, for as long as there are any you do not carry.
+  const relics = kind === "boss" ? drawSome(r, RELICS.map((x) => x.id).filter((id) => !hasRelic(r, id)), 3) : [];
+  r.phase = relics.length > 0 ? { name: "relic", options: relics, then: reward } : { name: "reward", ...reward };
+  return r;
+}
+
+/** Take one of the relics a gym offers, or pass null to leave them. The usual reward follows. */
+export function pickRelic(run: Run, index: number | null, ctx: RunCtx): Run {
+  if (run.phase.name !== "relic") return run;
+  const id = index === null ? null : run.phase.options[index];
+  if (index !== null && !id) return run;
+  const r = next(run);
+  if (id) {
+    r.relics = [...(r.relics ?? []), id];
+    if (id === "macho-brace") r.level = Math.min(100, r.level + 2);
+    if (id === "macho-brace" || id === "choice-band") rebuild(r, ctx, id === "macho-brace");
+    r.news.push(`You took the ${RELICS.find((x) => x.id === id)!.name}.`);
+  }
+  r.phase = { name: "reward", ...run.phase.then };
   return r;
 }
 
@@ -505,8 +646,19 @@ export function chooseEvent(run: Run, choice: 0 | 1, ctx: RunCtx): Run {
   if (run.phase.name !== "event") return run;
   const r = next(run);
   const bold = choice === 0;
-  const loseShare = (share: number) =>
-    (r.party = r.party.map((p) => (standing(p) ? { ...p, hp: Math.max(1, p.hp - Math.floor(p.hp * share)) } : p)));
+  const loseShare = (share: number) => {
+    if (hasRelic(r, "soothe-bell")) return;
+    r.party = r.party.map((p) => (standing(p) ? { ...p, hp: Math.max(1, p.hp - Math.floor(p.hp * share)) } : p));
+  };
+  /** Pay if there is enough. Says so and returns false if not. */
+  const pay = (coins: number) => {
+    if (r.coins < coins) {
+      r.news.push("You can't afford it.");
+      return false;
+    }
+    r.coins -= coins;
+    return true;
+  };
 
   switch (run.phase.id) {
     case "berries":
@@ -555,6 +707,83 @@ export function chooseEvent(run: Run, choice: 0 | 1, ctx: RunCtx): Run {
         r.news.push("Your lecture notes sold for 120 coins.");
       }
       break;
+    case "nurse":
+      if (bold) {
+        if (pay(60)) {
+          r.party = r.party.map((p) => ({ ...p, hp: p.maxHp }));
+          r.news.push("The nurse saw to everyone. The whole team is back to full HP.");
+        }
+      } else {
+        r.party = r.party.map((p) => healBy(p, 0.2));
+        r.news.push("A quick check-up: everyone standing got 20% of their HP back.");
+      }
+      break;
+    case "gambler":
+      if (bold) {
+        if (pay(100)) {
+          if (draw(r) < 0.5) {
+            r.coins += 200;
+            r.news.push("You called it. The gambler pays out 200 coins without a word.");
+          } else r.news.push("Wrong side. The gambler pockets your 100 coins.");
+        }
+      } else r.news.push("You keep your coins and keep walking.");
+      break;
+    case "egg":
+      if (bold) {
+        const dex = pickSpecies(ctx.data, r.floor, biomeAt(r.floor).types, r);
+        if (r.party.length < 6) {
+          r.party.push(makeBattler(dex, r.level, ctx.data, nameOf(ctx, dex), runBoosts(r)));
+          r.news.push(`The egg hatched on the road. ${nameOf(ctx, dex)} joined your team.`);
+        } else {
+          r.coins += 100;
+          r.news.push("Your team is full, so you left the egg with a breeder, who paid 100 coins for it.");
+        }
+      } else {
+        r.coins += 40;
+        r.news.push("You leave the egg be. There were 40 coins among the leaves.");
+      }
+      break;
+    case "trader":
+      if (bold) {
+        const holder = r.party.find((p) => p.item);
+        if (holder) {
+          const offer = drawOne(r, ITEM_IDS.filter((id) => ITEMS[id].rare && id !== holder.item));
+          r.news.push(`${holder.name} handed over its ${ITEMS[holder.item!].name} and now holds a ${ITEMS[offer].name}.`);
+          holder.item = offer;
+        } else r.news.push("Nobody on your team holds anything to swap.");
+      } else {
+        r.coins += 30;
+        r.news.push("You point him towards the last town. He tips you 30 coins.");
+      }
+      break;
+    case "well":
+      if (bold) {
+        if (pay(50)) {
+          const boon = drawOne(r, ["protein", "iron", "carbos", "hp-up"] as const);
+          applyBoon(r, boon, ctx);
+          r.news.push(`The water stirs. Your wish comes back as a ${BOONS.find((b) => b.id === boon)!.name}.`);
+        }
+      } else {
+        r.party = r.party.map((p) => healBy(p, 0.15));
+        r.news.push("Cold and clean. Everyone standing got 15% of their HP back.");
+      }
+      break;
+    case "ruins":
+      if (bold) {
+        loseShare(0.2);
+        const moves = r.party.flatMap((p, who) => (standing(p) ? learnable(p).map((move) => ({ move, who })) : []));
+        const rare = moves.filter((o) => o.move.rare);
+        if (moves.length > 0) {
+          r.news.push("Scraped and dusty, you make out how the move is done.");
+          r.phase = { name: "teach", ...drawOne(r, rare.length > 0 ? rare : moves) };
+          return r;
+        }
+        r.news.push("Scraped and dusty, you find nothing your team could learn.");
+      } else {
+        r.coins += 60;
+        r.news.push("A museum buys your sketch for 60 coins.");
+      }
+      break;
   }
   advance(r);
   return r;
@@ -573,6 +802,10 @@ export type RunSummary = {
   cleared: boolean;
   caught: number[];
   party: { dex: number; kos: number }[];
+  /** The heat of the conditions it was played under. Missing on runs from before conditions. */
+  heat?: number;
+  /** The date, if it was a daily expedition. */
+  daily?: string | null;
 };
 
 export const summarize = (run: Run): RunSummary => ({
@@ -581,17 +814,22 @@ export const summarize = (run: Run): RunSummary => ({
   cleared: run.cleared,
   caught: run.caught,
   party: run.party.map((p) => ({ dex: p.dex, kos: p.kos })),
+  heat: heatOf(run.conditions),
+  daily: run.daily ?? null,
 });
 
-/** Everything past runs add up to. */
-export type Career = { best: number; clears: number; runs: number };
-export const NO_CAREER: Career = { best: 0, clears: 0, runs: 0 };
+/** Everything past runs add up to. `heat` is the most heat the champion has been beaten under. */
+export type Career = { best: number; clears: number; runs: number; heat: number };
+export const NO_CAREER: Career = { best: 0, clears: 0, runs: 0, heat: 0 };
 
 export const careerOf = (history: RunSummary[]): Career => ({
   best: Math.max(0, ...history.map((h) => h.floor)),
   clears: history.filter((h) => h.cleared).length,
   runs: history.length,
+  heat: Math.max(0, ...history.filter((h) => h.cleared).map((h) => h.heat ?? 0)),
 });
+/** The daily expedition of that date, if it has been played. */
+export const dailyResult = (history: RunSummary[], date: string) => history.find((h) => h.daily === date) ?? null;
 
 /** What one species has done across every run it was taken on. */
 export type DexRecord = { runs: number; kos: number; best: number };

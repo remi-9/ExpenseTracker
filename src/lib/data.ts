@@ -508,14 +508,11 @@ async function loadSavedRun(): Promise<Run | null> {
 async function loadRunHistory(): Promise<RunSummary[]> {
   if (!isSupabaseConfigured) return [];
   const supabase = await createClient();
-  const rows = check(
-    await supabase
-      .from("expedition_runs")
-      .select("floor, wins, cleared, caught, party")
-      .order("ended_at", { ascending: false })
-      .limit(500),
-  );
-  return rows as RunSummary[];
+  const read = (columns: string) => supabase.from("expedition_runs").select(columns).order("ended_at", { ascending: false }).limit(500);
+  const full = await read("floor, wins, cleared, caught, party, heat, daily");
+  // A database from before migration 0006 has no heat or daily columns: read what it has.
+  const rows = full.error?.code === "42703" ? check(await read("floor, wins, cleared, caught, party")) : check(full);
+  return rows as unknown as RunSummary[];
 }
 
 /** Everything chosen on the Options screen (cookies; see setOption). */

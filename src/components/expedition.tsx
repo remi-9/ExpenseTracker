@@ -4,7 +4,6 @@
 // The expedition screen. The run itself is a plain object moved along by the pure
 // steps in lib/run.ts; this file draws whichever phase it is in and saves it after
 // every step (to Supabase, or to the browser in demo mode).
-import { Columns } from "./ui";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { catchPokemon, endRun, saveRun } from "@/lib/actions";
@@ -15,6 +14,7 @@ import {
   FINAL_FLOOR,
   FLOORS_PER_BIOME,
   ITEMS,
+  WEATHER,
   backdrop,
   biomeAt,
   describeMove,
@@ -26,18 +26,25 @@ import {
 import { sprite } from "@/lib/partners";
 import { newSeed } from "@/lib/rng";
 import {
+  CONDITIONS,
   EVENTS,
   NODE_INFO,
   PERKS,
+  RELICS,
   afterBattle,
   buy,
   careerOf,
   chooseEvent,
+  dailyResult,
+  dailySeed,
+  dailyTwist,
   enterNode,
   fightTurn,
   giveItem,
+  heatOf,
   leaveShop,
   perksFor,
+  pickRelic,
   pickReward,
   pickTutor,
   reachable,
@@ -45,6 +52,8 @@ import {
   startRun,
   summarize,
   teachMove,
+  weatherOf,
+  type ConditionId,
   type Reward,
   type Run,
   type RunSetup,
@@ -55,7 +64,6 @@ import { setMusicTheme } from "@/lib/music";
 import { play } from "@/lib/sfx";
 import { BattleWipe, wipeFor, type WipeStyle } from "./battle-wipe";
 import { Fight } from "./fight";
-import { Popup } from "./popup";
 import { PartyScreen, Type } from "./party";
 
 // Demo mode keeps the run and its history in this browser.
@@ -108,6 +116,8 @@ type Props = {
   history: RunSummary[];
   /** Supabase is connected, so runs are saved there. */
   remote: boolean;
+  /** Today's date (YYYY-MM-DD), which the daily expedition goes by. */
+  today: string;
 };
 
 /**
@@ -135,6 +145,7 @@ function Screens({
   saved,
   history,
   remote,
+  today,
   onBattle,
 }: Props & {
   /** Play the wipe into a battle, and call `begin` once the screen is covered. */
@@ -158,6 +169,8 @@ function Screens({
   const latest = useRef<Run | null>(null);
   const [intro, setIntro] = useState<Frame[]>();
   const [battleNo, setBattleNo] = useState(0);
+  /** Conditions ticked on the start screen for the next run. */
+  const [conditions, setConditions] = useState<ConditionId[]>([]);
 
   // A single wild Pokémon met on Home, fought outside any run.
   const [single, setSingle] = useState<{ battle: BattleState; intro: Frame[] } | null>(() => {
@@ -195,11 +208,16 @@ function Screens({
     else write(RUN_KEY, next);
   }
 
-  function start() {
+  function start(daily = false) {
     // Starting afresh ends the run that was in progress, and it still counts.
     if (stored) finish(summarize(stored));
     setIntro(undefined);
-    commit(startRun({ ...setup, perks: perksFor(career) }, ctx, newSeed()));
+    const perks = perksFor(career);
+    commit(
+      daily
+        ? startRun({ ...setup, perks, conditions: [dailyTwist(today)], daily: today }, ctx, dailySeed(today))
+        : startRun({ ...setup, perks, conditions: career.clears > 0 ? conditions : [] }, ctx, newSeed()),
+    );
   }
 
   function resume() {
@@ -299,89 +317,152 @@ function Screens({
     setup.items.forEach((item, i) => {
       if (lead[i]) lead[i].item = item;
     });
+    const unlocked = career.clears > 0;
+    const heat = heatOf(conditions);
+    const twist = CONDITIONS.find((c) => c.id === dailyTwist(today))!;
+    const played = dailyResult(past, today);
+    const dailyInPlay = stored?.daily === today && stored.phase.name !== "over";
+    const toggle = (id: ConditionId) => setConditions((now) => (now.includes(id) ? now.filter((c) => c !== id) : [...now, id]));
     return (
-      <>
-        {/* Wide windows: the expedition beside the team. */}
-        <Columns
-          side={
-            <>
-              <TeamList party={lead} />
-            </>
-          }
-        >
+      <div className="camp">
+        <div className="camp-main">
           <section className="box p-0!">
             <div className="arena arena-short" style={{ backgroundImage: `url(${backdrop("route")})` }}>
               <p className="window battle-text absolute inset-x-1 bottom-1">
                 Beat the champion on floor {FINAL_FLOOR}. HP carries over, and the run ends when your team has fainted.
               </p>
             </div>
-            <div className="flex flex-col gap-4 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                {/* How the run is set up, and how past runs went, are a tap away, not on the page. */}
-                <span className="flex flex-wrap gap-3">
-                  <Popup label="Supplies" title="Supplies">
-                    <ul className="facts">
-                      {supplies.map(({ icon, text }) => (
-                        <li key={text}>
-                          <img src={sprite.item(icon)} alt="" width={30} height={30} className="pixel" />
-                          {text}
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="text-muted">
-                      Five floors an area, a gym battle at the end. Pokémon you catch join the run.
-                    </p>
-                  </Popup>
-                  <Popup label={`Record (${career.runs})`} title="Record">
-                    <p>
-                      {career.best > 0 ? `Best floor: ${career.best}.` : "No runs finished yet."}
-                      {career.clears > 0 && ` Champion beaten ${career.clears} ${career.clears === 1 ? "time" : "times"}.`}
-                    </p>
-                    <ul className="perks mt-2">
-                      {PERKS.map((perk) => {
-                        const has = perk.has(career);
-                        return (
-                          <li key={perk.id} className={has ? "" : "locked"}>
-                            <span>
-                              {perk.name}: {perk.text}
-                            </span>
-                            <span className={has ? "text-green" : ""}>{has ? "Unlocked" : perk.how}</span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    {past.length > 0 && (
-                      <ul className="entries mt-3">
-                        {past.slice(0, 5).map((h, i) => (
-                          <li key={i}>
-                            <span className="text-muted">Floor {h.floor}</span>
-                            <span className="flex items-center truncate">
-                              {h.party.map((p, j) => (
-                                <img key={j} src={sprite.icon(p.dex)} alt={nameOf(p.dex)} title={`${nameOf(p.dex)}: ${p.kos} knockouts`} width={40} height={30} className="pixel" />
-                              ))}
-                            </span>
-                            <span className="amount">{h.cleared ? "Cleared" : `${h.wins} ${h.wins === 1 ? "win" : "wins"}`}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </Popup>
-                </span>
-                <span className="ml-auto flex flex-wrap justify-end gap-3">
-                  {stored && stored.phase.name !== "over" && (
-                    <button className="btn py-3!" data-sfx="confirm" onClick={resume}>
-                      Continue from floor {stored.floor}
-                    </button>
-                  )}
-                  <button className="btn btn-primary py-3!" data-sfx="confirm" onClick={start}>
-                    Start a new expedition
-                  </button>
-                </span>
-              </div>
+            <div className="flex flex-wrap items-center justify-end gap-3 p-4">
+              {stored && stored.phase.name !== "over" && (
+                <button className="btn py-3!" data-sfx="confirm" onClick={resume}>
+                  Continue {stored.daily ? "the daily" : ""} from floor {stored.floor}
+                </button>
+              )}
+              <button className="btn btn-primary py-3!" data-sfx="confirm" onClick={() => start()}>
+                Start a new expedition{unlocked && heat > 0 ? ` at heat ${heat}` : ""}
+              </button>
             </div>
           </section>
-        </Columns>
-      </>
+
+          {/* One map a day and one try at it, under the day's condition. */}
+          <section className="box">
+            <header className="panel-title">
+              <h2>Daily expedition</h2>
+              <span>{today.slice(5).replace("-", "/")}</span>
+            </header>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 flex-1">
+                The same route all day, and one try at it. Today&apos;s condition: <strong>{twist.name}</strong>. {twist.text}
+              </p>
+              {played ? (
+                <span className="text-green">
+                  Done: floor {played.floor}
+                  {played.cleared ? ", cleared" : ""}
+                </span>
+              ) : dailyInPlay ? (
+                <button className="btn py-3!" data-sfx="confirm" onClick={resume}>
+                  Continue from floor {stored!.floor}
+                </button>
+              ) : (
+                <button className="btn py-3!" data-sfx="confirm" onClick={() => start(true)}>
+                  Play today&apos;s
+                </button>
+              )}
+            </div>
+          </section>
+
+          {/* Harder runs by choice, once the champion has been beaten. */}
+          <section className="box">
+            <header className="panel-title">
+              <h2>Conditions</h2>
+              <span>{unlocked ? `Heat ${heat}` : "Locked"}</span>
+            </header>
+            {unlocked ? (
+              <>
+                <ul className="conditions">
+                  {CONDITIONS.map((c) => (
+                    <li key={c.id}>
+                      <label className="chip">
+                        <input type="checkbox" checked={conditions.includes(c.id)} onChange={() => toggle(c.id)} />
+                        {c.name}
+                        <small className="ml-1 opacity-70">+{c.heat}</small>
+                      </label>
+                      <span className="text-muted">{c.text}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-muted">
+                  {career.heat > 0 ? `Most heat you have beaten the champion under: ${career.heat}.` : "Beat the champion with conditions on to put heat on your record."}
+                </p>
+              </>
+            ) : (
+              <p className="text-muted">Beat the champion once to make later runs harder by choice: tougher foes, thinner wallets, storms.</p>
+            )}
+          </section>
+
+          <section className="box">
+            <header className="panel-title">
+              <h2>Supplies</h2>
+            </header>
+            <ul className="facts">
+              {supplies.map(({ icon, text }) => (
+                <li key={text}>
+                  <img src={sprite.item(icon)} alt="" width={30} height={30} className="pixel" />
+                  {text}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+
+        <div className="camp-side">
+          <TeamList party={lead} />
+          <section className="box">
+            <header className="panel-title">
+              <h2>Record</h2>
+              <span>
+                {career.runs} {career.runs === 1 ? "run" : "runs"}
+              </span>
+            </header>
+            <p>
+              {career.best > 0 ? `Best floor: ${career.best}.` : "No runs finished yet."}
+              {career.clears > 0 && ` Champion beaten ${career.clears} ${career.clears === 1 ? "time" : "times"}.`}
+            </p>
+            <ul className="perks mt-2">
+              {PERKS.map((perk) => {
+                const has = perk.has(career);
+                return (
+                  <li key={perk.id} className={has ? "" : "locked"}>
+                    <span>
+                      {perk.name}: {perk.text}
+                    </span>
+                    <span className={has ? "text-green" : ""}>{has ? "Unlocked" : perk.how}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            {past.length > 0 && (
+              <ul className="entries scroll-list mt-3">
+                {past.slice(0, 20).map((h, i) => (
+                  <li key={i}>
+                    <span className="text-muted">Floor {h.floor}</span>
+                    <span className="flex items-center truncate">
+                      {h.party.map((p, j) => (
+                        <img key={j} src={sprite.icon(p.dex)} alt={nameOf(p.dex)} title={`${nameOf(p.dex)}: ${p.kos} knockouts`} width={40} height={30} className="pixel" />
+                      ))}
+                    </span>
+                    <span className="amount">
+                      {h.daily ? "Daily · " : ""}
+                      {h.cleared ? "Cleared" : `${h.wins} ${h.wins === 1 ? "win" : "wins"}`}
+                      {h.heat ? ` · heat ${h.heat}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
     );
   }
 
@@ -427,7 +508,11 @@ function Screens({
           {biome.name}, after {run.wins} {run.wins === 1 ? "win" : "wins"}
           {run.caught.length > 0 && ` and ${run.caught.length} ${run.caught.length === 1 ? "catch" : "catches"}`}.
         </p>
-        <p className="text-muted">Best so far: floor {Math.max(career.best, run.floor)}.</p>
+        <p className="text-muted">
+          {run.daily ? "That was today's daily expedition. " : ""}
+          {heatOf(run.conditions) > 0 ? `Played at heat ${heatOf(run.conditions)}. ` : ""}
+          Best so far: floor {Math.max(career.best, run.floor)}.
+        </p>
         {run.caught.length > 0 && (
           <p className="flex flex-wrap items-center">
             Caught this run:
@@ -516,6 +601,28 @@ function Screens({
         ))}
       </Choices>
     );
+  } else if (phase.name === "relic") {
+    body = (
+      <Choices title="The gym gives up a relic. It lasts the whole run.">
+        {phase.options.map((id, i) => {
+          const relic = RELICS.find((r) => r.id === id)!;
+          return (
+            <button key={id} className="window menu-item path" data-sfx="none" onClick={() => step(pickRelic(run, i, ctx), "boon")}>
+              <span className="flex w-full items-center gap-2">
+                <img src={sprite.item(id)} alt="" width={30} height={30} className="pixel" />
+                {relic.name}
+                {relic.trade && <span className="rare-tag">Trade-off</span>}
+              </span>
+              <span className="font-body text-lg leading-tight text-muted">{relic.text}</span>
+            </button>
+          );
+        })}
+        <button className="window menu-item path sm:col-span-3" data-sfx="page" onClick={() => step(pickRelic(run, null, ctx))}>
+          <span>Take none</span>
+          <span className="font-body text-lg leading-tight text-muted">Go on to the usual reward.</span>
+        </button>
+      </Choices>
+    );
   } else if (phase.name === "give") {
     const item = ITEMS[phase.item];
     body = (
@@ -576,7 +683,7 @@ function Screens({
         </button>
       </Choices>
     );
-  } else {
+  } else if (phase.name === "event") {
     const event = EVENTS[phase.id];
     body = (
       <Choices title="Something odd">
@@ -675,12 +782,34 @@ function ShopButton({ stock, run, onClick }: { stock: ShopItem; run: Run; onClic
 /** Floor, area, coins, potions and upgrades for the run in progress. */
 function RunBar({ run, biome }: { run: Run; biome: string }) {
   const owned = BOONS.filter((b) => run.boons[b.id]);
+  const relics = RELICS.filter((r) => run.relics?.includes(r.id));
+  const weather = weatherOf(run);
+  const heat = heatOf(run.conditions);
   return (
     <section className="box hud items-center" aria-label="Expedition status">
       <div>
-        <span className="text-muted">Floor {run.floor}</span>
+        <span className="text-muted">
+          Floor {run.floor}
+          {run.daily ? " · Daily" : ""}
+          {heat > 0 ? ` · Heat ${heat}` : ""}
+        </span>
         <strong>{biome}</strong>
+        {weather && (
+          <span className="text-muted" title={WEATHER[weather].text}>
+            {WEATHER[weather].name}: {WEATHER[weather].text}
+          </span>
+        )}
       </div>
+      {relics.length > 0 && (
+        <div>
+          <span className="text-muted">Relics</span>
+          <span className="flex flex-wrap items-center gap-x-1">
+            {relics.map((r) => (
+              <img key={r.id} src={sprite.item(r.id)} alt={r.name} title={`${r.name}: ${r.text}`} width={24} height={24} className="pixel" />
+            ))}
+          </span>
+        </div>
+      )}
       <div>
         <span className="text-muted">Supplies</span>
         <span className="flex flex-wrap items-center gap-x-2">

@@ -4,9 +4,21 @@ import { drawInt } from "./rng";
 import {
   afterBattle,
   buildArea,
+  CONDITIONS,
+  EVENTS,
+  RELICS,
   buy,
   careerOf,
   chooseEvent,
+  dailyResult,
+  dailySeed,
+  dailyTwist,
+  hasRelic,
+  heatOf,
+  pickRelic,
+  restShare,
+  weatherOf,
+  type EventId,
   enterNode,
   fightTurn,
   giveItem,
@@ -344,7 +356,7 @@ describe("areas and the champion", () => {
     const entered = enterNode({ ...run, floor, at: before.id }, boss.id, ctx).run;
     if (entered.phase.name !== "fight") throw new Error("expected a fight");
     const won: Run = { ...entered, phase: { ...entered.phase, battle: { ...entered.phase.battle, phase: "won" } } };
-    const reward = afterBattle(won, ctx);
+    const reward = pickRelic(afterBattle(won, ctx), null, ctx);
     return pickReward({ ...reward, phase: { name: "reward", note: "", options: [{ kind: "boon", id: "iron" }] } }, 0, ctx);
   };
 
@@ -383,6 +395,8 @@ describe("ending a run", () => {
         { dex: 3, kos: 3 },
         { dex: 4, kos: 0 },
       ],
+      heat: 0,
+      daily: null,
     });
   });
 });
@@ -401,10 +415,10 @@ describe("what your budget and past runs give you", () => {
   });
 
   test("perks unlock with the best floor and with clears", () => {
-    expect(perksFor({ best: 0, clears: 0, runs: 0 })).toEqual([]);
-    expect(perksFor({ best: 5, clears: 0, runs: 1 })).toEqual(["coins"]);
-    expect(perksFor({ best: 12, clears: 0, runs: 3 })).toEqual(["coins", "potion"]);
-    expect(perksFor({ best: 25, clears: 1, runs: 9 })).toEqual(["coins", "potion", "item", "levels"]);
+    expect(perksFor({ best: 0, clears: 0, runs: 0, heat: 0 })).toEqual([]);
+    expect(perksFor({ best: 5, clears: 0, runs: 1, heat: 0 })).toEqual(["coins"]);
+    expect(perksFor({ best: 12, clears: 0, runs: 3, heat: 0 })).toEqual(["coins", "potion"]);
+    expect(perksFor({ best: 25, clears: 1, runs: 9, heat: 0 })).toEqual(["coins", "potion", "item", "levels"]);
   });
 });
 
@@ -415,8 +429,19 @@ describe("the record past runs leave", () => {
   ];
 
   test("a career is the best floor, the clears and the number of runs", () => {
-    expect(careerOf(history)).toEqual({ best: 26, clears: 1, runs: 2 });
-    expect(careerOf([])).toEqual({ best: 0, clears: 0, runs: 0 });
+    expect(careerOf(history)).toEqual({ best: 26, clears: 1, runs: 2, heat: 0 });
+    expect(careerOf([])).toEqual({ best: 0, clears: 0, runs: 0, heat: 0 });
+  });
+
+  test("the heat on record is the most the champion was beaten under, not the most tried", () => {
+    const tried = [...history, { ...history[0], heat: 5 }, { ...history[1], heat: 2 }];
+    expect(careerOf(tried).heat).toBe(2);
+  });
+
+  test("a daily expedition is found by its date", () => {
+    const played = [...history, { ...history[0], daily: "2026-12-23" }];
+    expect(dailyResult(played, "2026-12-23")?.floor).toBe(7);
+    expect(dailyResult(played, "2026-12-24")).toBeNull();
   });
 
   test("each Pokémon's record adds up its runs, knockouts and best floor", () => {
@@ -459,6 +484,7 @@ describe("whole runs", () => {
       else if (phase.name === "tutor") run = pickTutor(run, drawInt(dice, phase.options.length));
       else if (phase.name === "shop") run = drawInt(dice, 3) === 0 ? leaveShop(run) : buy(run, drawInt(dice, phase.stock.length), ctx);
       else if (phase.name === "event") run = chooseEvent(run, drawInt(dice, 2) as 0 | 1, ctx);
+      else if (phase.name === "relic") run = pickRelic(run, drawInt(dice, phase.options.length + 1) || null, ctx);
 
       for (const p of run.party) {
         expect(p.hp).toBeGreaterThanOrEqual(0);
@@ -484,5 +510,240 @@ describe("whole runs", () => {
       const run = playOut(9, steps);
       expect(JSON.parse(JSON.stringify(run))).toEqual(run);
     }
+  });
+});
+
+describe("relics", () => {
+  /** A run that has just beaten the gym on floor 5 and is choosing a relic. */
+  const atRelic = (over: Partial<RunSetup> = {}) => {
+    const run = start(over);
+    const boss = run.nodes.find((n) => n.kind === "boss")!;
+    const before = run.nodes.find((n) => n.next.includes(boss.id))!;
+    const entered = enterNode({ ...run, floor: 5, at: before.id }, boss.id, ctx).run;
+    if (entered.phase.name !== "fight") throw new Error("expected a fight");
+    return afterBattle({ ...entered, phase: { ...entered.phase, battle: { ...entered.phase.battle, phase: "won" } } }, ctx);
+  };
+  /** The same, with one relic put in front of you. */
+  const offered = (id: (typeof RELICS)[number]["id"], over: Partial<RunSetup> = {}) => {
+    const run = atRelic(over);
+    if (run.phase.name !== "relic") throw new Error("expected relics");
+    return { ...run, phase: { ...run.phase, options: [id] } };
+  };
+
+  test("a gym offers three different relics before the usual reward", () => {
+    const run = atRelic();
+    if (run.phase.name !== "relic") throw new Error("expected relics");
+    expect(new Set(run.phase.options).size).toBe(3);
+    const taken = pickRelic(run, 0, ctx);
+    expect(taken.relics).toEqual([run.phase.options[0]]);
+    expect(taken.phase.name).toBe("reward");
+  });
+
+  test("they can be left, and a trainer offers none", () => {
+    expect(pickRelic(atRelic(), null, ctx).relics).toEqual([]);
+    expect(fought("trainer", "won").after.phase.name).toBe("reward");
+  });
+
+  test("one already carried is not offered again", () => {
+    const carrying = { ...atRelic(), relics: RELICS.slice(0, 6).map((r) => r.id) };
+    const boss = carrying.nodes.find((n) => n.kind === "boss")!;
+    const before = carrying.nodes.find((n) => n.next.includes(boss.id))!;
+    const entered = enterNode({ ...carrying, phase: { name: "map" }, floor: 5, at: before.id, node: null }, boss.id, ctx).run;
+    if (entered.phase.name !== "fight") throw new Error("expected a fight");
+    const again = afterBattle({ ...entered, phase: { ...entered.phase, battle: { ...entered.phase.battle, phase: "won" } } }, ctx);
+    if (again.phase.name !== "relic") throw new Error("expected relics");
+    expect(again.phase.options.sort()).toEqual(["choice-band", "macho-brace"]);
+  });
+
+  test("the Macho Brace gives two levels now and halves the coins of later wins", () => {
+    const before = offered("macho-brace");
+    const after = pickRelic(before, 0, ctx);
+    expect(after.level).toBe(before.level + 2);
+    const plain = fought("wild", "won").after.coins;
+    const { run, node } = at("wild");
+    const entered = enterNode({ ...run, relics: ["macho-brace"] }, node, ctx).run;
+    if (entered.phase.name !== "fight") throw new Error("expected a fight");
+    const won = afterBattle({ ...entered, phase: { ...entered.phase, battle: { ...entered.phase.battle, phase: "won" } } }, ctx);
+    expect(won.coins).toBe(Math.floor(plain / 2));
+  });
+
+  test("the Choice Band raises attack and halves what a Pokémon Center heals", () => {
+    const before = offered("choice-band");
+    const after = pickRelic(before, 0, ctx);
+    expect(after.party[0].atk).toBeGreaterThan(before.party[0].atk);
+    expect(restShare(after)).toBe(0.25);
+  });
+
+  test("the Big Root doubles a Pokémon Center, and the Coin Case cuts shop prices", () => {
+    expect(restShare({ ...start(), relics: ["big-root"] })).toBe(1);
+    const { run, node } = at("wild");
+    run.nodes.find((n) => n.id === node)!.kind = "shop";
+    const shop = (relics: Run["relics"]) => enterNode({ ...run, relics }, node, ctx).run.phase;
+    const [full, cut] = [shop([]), shop(["coin-case"])];
+    if (full.name !== "shop" || cut.name !== "shop") throw new Error("expected shops");
+    expect(cut.stock[0].price).toBe(Math.floor(full.stock[0].price * 0.75));
+  });
+
+  test("the Lucky Egg makes every third win worth two levels", () => {
+    const { run, node } = at("wild");
+    const win = (wins: number) => {
+      const entered = enterNode({ ...run, relics: ["lucky-egg"], wins }, node, ctx).run;
+      if (entered.phase.name !== "fight") throw new Error("expected a fight");
+      return afterBattle({ ...entered, phase: { ...entered.phase, battle: { ...entered.phase.battle, phase: "won" } } }, ctx).level - run.level;
+    };
+    expect([win(0), win(1), win(2)]).toEqual([1, 1, 2]);
+  });
+
+  test("a run saved before relics existed still plays", () => {
+    const old = start();
+    delete old.relics;
+    delete old.conditions;
+    expect(hasRelic(old, "big-root")).toBe(false);
+    expect(restShare(old)).toBe(0.5);
+    expect(summarize(old).heat).toBe(0);
+  });
+});
+
+describe("conditions", () => {
+  test("heat adds up what each condition is worth", () => {
+    expect(heatOf([])).toBe(0);
+    expect(heatOf(["strong", "thin"])).toBe(3);
+    expect(heatOf(CONDITIONS.map((c) => c.id))).toBe(6);
+  });
+
+  test("Tougher foes puts every opponent two levels up", () => {
+    const foeLevel = (conditions: RunSetup["conditions"]) => {
+      const { run, node } = at("wild", { conditions });
+      const phase = enterNode(run, node, ctx).run.phase;
+      if (phase.name !== "fight") throw new Error("expected a fight");
+      return phase.battle.foes[0].level;
+    };
+    expect(foeLevel(["strong"])).toBe(foeLevel([]) + 2);
+  });
+
+  test("Bare start takes the Potions and the perks", () => {
+    const run = start({ conditions: ["bare"], potions: 3, perks: ["coins", "potion", "levels"] });
+    expect(run.potions).toBe(0);
+    expect(run.coins).toBe(0);
+    expect(run.level).toBe(5);
+  });
+
+  test("Thin wallet halves coins and Short rests halves a Pokémon Center", () => {
+    expect(fought("wild", "won", { conditions: ["thin"] }).after.coins).toBe(Math.floor(fought("wild", "won").after.coins / 2));
+    expect(restShare(start({ conditions: ["norest"] }))).toBe(0.25);
+  });
+
+  test("Storm season gives every area a sandstorm or hail", () => {
+    const run = start({ conditions: ["storm"] });
+    expect(weatherOf(run)).toBe("sand");
+    expect(weatherOf({ ...run, floor: 6 })).toBe("hail");
+    expect(weatherOf(start())).toBeUndefined();
+    expect(weatherOf({ ...start(), floor: 16 })).toBe("rain"); // the Riverbank
+  });
+
+  test("a run's summary carries its heat", () => {
+    expect(summarize(start({ conditions: ["strong", "bare"] })).heat).toBe(3);
+  });
+});
+
+describe("the daily expedition", () => {
+  test("a date always gives the same seed and twist, and another date a different seed", () => {
+    expect(dailySeed("2026-12-23")).toBe(dailySeed("2026-12-23"));
+    expect(dailySeed("2026-12-23")).not.toBe(dailySeed("2026-12-24"));
+    expect(dailyTwist("2026-12-23")).toBe(dailyTwist("2026-12-23"));
+    expect(CONDITIONS.map((c) => c.id)).toContain(dailyTwist("2026-12-23"));
+  });
+
+  test("the same day gives the same map, and its summary carries the date", () => {
+    const run = () => startRun(setup({ daily: "2026-12-23", conditions: [dailyTwist("2026-12-23")] }), ctx, dailySeed("2026-12-23"));
+    expect(run().nodes).toEqual(run().nodes);
+    expect(summarize(run()).daily).toBe("2026-12-23");
+    expect(summarize(start()).daily).toBeNull();
+  });
+});
+
+describe("what finished quests and overspending add", () => {
+  test("each finished quest sends one team upgrade along, up to three", () => {
+    const sent = (n: number) => Object.values(start({ questBoons: n }).boons).reduce((sum, x) => sum + (x ?? 0), 0);
+    expect([sent(0), sent(2), sent(7)]).toEqual([0, 2, 3]);
+    expect(start({ questBoons: 1 }).news[0]).toContain("finished quests");
+  });
+
+  test("they do not change the map a seed gives", () => {
+    expect(start({ questBoons: 3 }).nodes).toEqual(start().nodes);
+  });
+
+  test("ace trainers bring the types of the categories you overspent in", () => {
+    const { run, node } = at("trainer", { overTypes: [10] });
+    run.nodes.find((n) => n.id === node)!.kind = "elite";
+    const phase = enterNode(run, node, ctx).run.phase;
+    if (phase.name !== "fight") throw new Error("expected a fight");
+    expect(phase.battle.foes.every((f) => f.types.includes(10))).toBe(true);
+  });
+});
+
+describe("odd stops", () => {
+  /** A run standing at the given event, with coins and a hurt team. */
+  const atEvent = (id: EventId, over: Partial<Run> = {}): Run => {
+    const run = start();
+    const party = run.party.map((p) => ({ ...p, hp: Math.ceil(p.maxHp / 2) }));
+    return { ...run, coins: 300, party, node: reachable(run)[0].id, phase: { name: "event", id }, ...over };
+  };
+  const hp = (run: Run) => run.party.reduce((sum, p) => sum + p.hp, 0);
+
+  test("every event has a bold choice and a safe one that never costs HP or coins", () => {
+    for (const id of Object.keys(EVENTS) as EventId[]) {
+      const before = atEvent(id);
+      const safe = chooseEvent(before, 1, ctx);
+      expect(hp(safe)).toBeGreaterThanOrEqual(hp(before));
+      expect(safe.coins).toBeGreaterThanOrEqual(before.coins - 1); // the shrine takes a single coin
+      expect(safe.news.length).toBeGreaterThan(0);
+      expect(chooseEvent(before, 0, ctx).news.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("the nurse heals everyone for 60 coins, and nothing is taken from an empty purse", () => {
+    const healed = chooseEvent(atEvent("nurse"), 0, ctx);
+    expect(healed.coins).toBe(240);
+    expect(healed.party.every((p) => p.hp === p.maxHp)).toBe(true);
+    const broke = chooseEvent(atEvent("nurse", { coins: 10 }), 0, ctx);
+    expect(broke.coins).toBe(10);
+    expect(hp(broke)).toBe(hp(atEvent("nurse")));
+  });
+
+  test("the gambler doubles the stake or keeps it", () => {
+    const results = new Set<number>();
+    for (let seed = 1; seed <= 30; seed++) results.add(chooseEvent(atEvent("gambler", { seed }), 0, ctx).coins);
+    expect([...results].sort((a, b) => a - b)).toEqual([200, 400]);
+  });
+
+  test("the egg hatches into a new team member, or is sold when the team is full", () => {
+    const hatched = chooseEvent(atEvent("egg"), 0, ctx);
+    expect(hatched.party.length).toBe(3);
+    const six = Array.from({ length: 6 }, () => start().party[0]);
+    const full = chooseEvent(atEvent("egg", { party: six }), 0, ctx);
+    expect(full.party.length).toBe(6);
+    expect(full.coins).toBe(400);
+  });
+
+  test("the well trades 50 coins for a team upgrade", () => {
+    const wished = chooseEvent(atEvent("well"), 0, ctx);
+    expect(wished.coins).toBe(250);
+    expect(Object.keys(wished.boons).length).toBe(1);
+  });
+
+  test("the trader swaps a held item for a rare one", () => {
+    const run = atEvent("trader");
+    run.party[0].item = "sitrus-berry";
+    const swapped = chooseEvent(run, 0, ctx);
+    expect(swapped.party[0].item).not.toBe("sitrus-berry");
+    expect(swapped.party[0].item).toBeDefined();
+  });
+
+  test("the Soothe Bell spares the team the cost of a bold choice", () => {
+    const hurt = chooseEvent(atEvent("school"), 0, ctx);
+    const spared = chooseEvent(atEvent("school", { relics: ["soothe-bell"] }), 0, ctx);
+    const share = (run: Run) => run.party[0].hp / run.party[0].maxHp;
+    expect(share(spared)).toBeGreaterThan(share(hurt));
   });
 });
