@@ -4,6 +4,16 @@ Versions are `major.minor.patch`. A round of new features raises the minor numbe
 a fix raises the patch. The number lives in `package.json` and each release is
 tagged `vX.Y.Z`.
 
+## 1.5.1 (2026-12-23)
+
+- Lists that scroll inside their box have a scrollbar drawn in the app's
+  style: a framed track, a bevelled thumb and an arrow cap at each end. Drag
+  the thumb, click the track or the caps; the wheel, touch and keys work as
+  before.
+- Poké Mart: Left of this month's pay reads Left from pay and stays on one
+  line, and the amount box and its Pay button have a gap between them.
+- No database change.
+
 ## 1.5.0 (2026-12-23)
 
 - Poké Mart: the box beside the entry form is now This month in four lines,
