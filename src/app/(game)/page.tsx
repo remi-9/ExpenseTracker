@@ -11,6 +11,7 @@ import { PartnerPicker, PartnerSprite, type Mood } from "@/components/partner";
 import { Popup } from "@/components/popup";
 import { Scene } from "@/components/scene";
 import { SceneBox } from "@/components/scene-box";
+import { Scroll } from "@/components/scroll";
 import { weatherFor } from "@/lib/scene";
 import { Sky, TeamWalkers, Wander } from "@/components/scene-life";
 import { PlayOnMount } from "@/components/sound";
@@ -352,9 +353,9 @@ export default async function Home({
                   </Link>
                 }
               >
-                <div className="home-latest-list">
+                <Scroll className="home-latest-list" label="Latest entries">
                   {v.recent.length === 0 ? <p className="text-muted">Nothing logged this month.</p> : <EntryList entries={v.recent} />}
-                </div>
+                </Scroll>
               </Panel>
             </WhenView>
           ))}

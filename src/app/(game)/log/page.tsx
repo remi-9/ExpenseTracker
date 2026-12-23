@@ -3,6 +3,7 @@ import { EntryResult } from "@/components/entry-result";
 import { EntryCards } from "@/components/entry-cards";
 import { EntryForm, EntryPopups } from "@/components/entry-form";
 import { ParamPopup, PopupLink } from "@/components/popup";
+import { Scroll } from "@/components/scroll";
 import { PlayOnMount } from "@/components/sound";
 import { SubmitButton } from "@/components/submit";
 import { TossedList, TossedNotice } from "@/components/tossed";
@@ -140,7 +141,8 @@ export default async function LogPage({
           {todays.length === 0 ? (
             <p className="text-muted">Nothing logged yet.</p>
           ) : (
-            <ul className="entries by-day scroll-list">
+            <Scroll className="scroll-list" label="Today's entries">
+<ul className="entries by-day">
               {todays.map((t) => (
                 <li key={t.id}>
                   <PopupLink href={`/log?m=${month}&edit=${t.id}`} className="" label={`Edit ${t.note ?? t.category.name}`}>
@@ -150,6 +152,7 @@ export default async function LogPage({
                 </li>
               ))}
             </ul>
+</Scroll>
           )}
           </Panel>
         </div>
@@ -199,7 +202,8 @@ export default async function LogPage({
                 .
               </p>
             ) : (
-              <ul className="bills scroll-list">
+              <Scroll className="scroll-list" label="Bills this month">
+<ul className="bills">
                 {listed.map((s) => {
                   const c = categories.find((cat) => cat.id === s.bill.category_id);
                   return (
@@ -238,6 +242,7 @@ export default async function LogPage({
                   );
                 })}
               </ul>
+</Scroll>
             )}
           </Panel>
         </div>

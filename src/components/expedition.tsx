@@ -65,6 +65,7 @@ import { play } from "@/lib/sfx";
 import { BattleWipe, wipeFor, type WipeStyle } from "./battle-wipe";
 import { Fight } from "./fight";
 import { PartyScreen, Type } from "./party";
+import { Scroll } from "./scroll";
 
 // Demo mode keeps the run and its history in this browser.
 const RUN_KEY = "expedition-run-v3";
@@ -442,7 +443,8 @@ function Screens({
               })}
             </ul>
             {past.length > 0 && (
-              <ul className="entries scroll-list mt-3">
+              <Scroll className="scroll-list mt-3" label="Past runs">
+<ul className="entries">
                 {past.slice(0, 20).map((h, i) => (
                   <li key={i}>
                     <span className="text-muted">Floor {h.floor}</span>
@@ -459,6 +461,7 @@ function Screens({
                   </li>
                 ))}
               </ul>
+</Scroll>
             )}
           </section>
         </div>

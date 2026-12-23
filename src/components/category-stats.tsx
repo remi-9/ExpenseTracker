@@ -6,6 +6,7 @@ import { getAccounts, getCategoryEntries } from "@/lib/data";
 import { dayLabel, money, monthLabel, parseMonth } from "@/lib/format";
 import { categoryTrend, rangeMonths, type Range } from "@/lib/trend";
 import type { Category, Kind } from "@/lib/types";
+import { Scroll } from "./scroll";
 import { Panel } from "./ui";
 
 const TONE: Record<Kind, string> = { income: "var(--chart-earned)", expense: "var(--chart-spent)", saving: "var(--c7)" };
@@ -99,7 +100,8 @@ export async function CategoryStats({ category, range }: { category: Category; r
           {listed.length === 0 ? (
             <p className="text-muted">No entries in this range.</p>
           ) : (
-            <ul className="entries scroll-list">
+            <Scroll className="scroll-list" label="Entries">
+<ul className="entries">
               {listed.map((e) => (
                 <li key={e.id}>
                   <span className="text-muted">{dated(e.occurred_on, current.slice(0, 4))}</span>
@@ -114,6 +116,7 @@ export async function CategoryStats({ category, range }: { category: Category; r
                 </li>
               ))}
             </ul>
+</Scroll>
           )}
         </Panel>
       </div>

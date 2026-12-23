@@ -180,6 +180,75 @@ body {
   white-space: nowrap;
 }
 
+/* ---- Scrollbars ---------------------------------------------------------------------
+   One pixel scrollbar for the page and every box that scrolls inside it: a framed
+   track, a thumb bevelled like a button, and an arrow cap at each end. Drawn with the
+   theme's own colours, so it follows light and dark. */
+::-webkit-scrollbar {
+  width: 18px;
+  height: 18px;
+  background: var(--track);
+}
+::-webkit-scrollbar-track {
+  background: var(--track);
+  box-shadow: inset 0 0 0 3px var(--ink);
+}
+::-webkit-scrollbar-thumb {
+  min-height: 28px;
+  min-width: 28px;
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  box-shadow:
+    inset -3px -3px 0 0 color-mix(in srgb, var(--ink) 28%, transparent),
+    inset 3px 3px 0 0 color-mix(in srgb, #fff 22%, transparent);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--gold) 45%, var(--panel));
+}
+::-webkit-scrollbar-thumb:active {
+  background: var(--gold);
+}
+::-webkit-scrollbar-corner {
+  background: var(--ink);
+}
+/* The caps: a small arrow in the panel colour on ink. */
+::-webkit-scrollbar-button {
+  display: none;
+}
+::-webkit-scrollbar-button:single-button {
+  display: block;
+  width: 18px;
+  height: 18px;
+  background-color: var(--ink);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+::-webkit-scrollbar-button:single-button:hover {
+  background-color: color-mix(in srgb, var(--gold) 55%, var(--ink));
+}
+::-webkit-scrollbar-button:single-button:vertical:decrement {
+  background-image: conic-gradient(from 135deg at 50% 0, var(--panel) 90deg, transparent 0);
+  background-size: 10px 5px;
+}
+::-webkit-scrollbar-button:single-button:vertical:increment {
+  background-image: conic-gradient(from -45deg at 50% 100%, var(--panel) 90deg, transparent 0);
+  background-size: 10px 5px;
+}
+::-webkit-scrollbar-button:single-button:horizontal:decrement {
+  background-image: conic-gradient(from 45deg at 0 50%, var(--panel) 90deg, transparent 0);
+  background-size: 5px 10px;
+}
+::-webkit-scrollbar-button:single-button:horizontal:increment {
+  background-image: conic-gradient(from 225deg at 100% 50%, var(--panel) 90deg, transparent 0);
+  background-size: 5px 10px;
+}
+/* Browsers without those parts (Firefox) can only be told two colours. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: var(--ink) var(--track);
+  }
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -1732,8 +1801,6 @@ button.party-slot:focus-visible {
 /* A chart of many months scrolls sideways; each month keeps a readable width. */
 .chart-scroll {
   overflow-x: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--muted) var(--track);
 }
 .chart-scroll > .chart {
   grid-auto-columns: minmax(3rem, 1fr);
@@ -1979,11 +2046,80 @@ a.pc-cell:focus-visible,
 /* A list that scrolls inside its box rather than making the box long. */
 .scroll-list {
   max-height: 21rem;
+}
+/* The box that scrolls (scroll.tsx): the content on the left, its drawn bar on the right.
+   The browser's own bar is hidden; the keys, the wheel and touch still scroll it. */
+.scroll {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+.scroll-view {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--muted) var(--track);
-  padding-right: 0.5rem;
+  scrollbar-width: none;
+}
+.scroll-view::-webkit-scrollbar {
+  display: none;
+}
+.scroll-view:focus-visible {
+  outline: 4px solid var(--blue);
+  outline-offset: -4px;
+}
+.scroll[data-scrolls] > .scroll-view {
+  padding-right: 0.6rem;
+}
+.scroll-bar {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 18px;
+  background: var(--track);
+  box-shadow: inset 0 0 0 3px var(--ink);
+  touch-action: none;
+}
+.scroll-track {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  cursor: pointer;
+}
+/* Bevelled like a button, and gold while it is held. */
+.scroll-thumb {
+  position: absolute;
+  inset-inline: 0;
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  box-shadow:
+    inset -3px -3px 0 0 color-mix(in srgb, var(--ink) 28%, transparent),
+    inset 3px 3px 0 0 color-mix(in srgb, #fff 22%, transparent);
+  cursor: grab;
+}
+.scroll-thumb:hover {
+  background: color-mix(in srgb, var(--gold) 45%, var(--panel));
+}
+.scroll-thumb:active {
+  background: var(--gold);
+  cursor: grabbing;
+}
+/* The caps: a small arrow in the panel colour on ink. */
+.scroll-cap {
+  flex: none;
+  height: 18px;
+  background: var(--ink) center / 10px 5px no-repeat;
+  cursor: pointer;
+}
+.scroll-cap:hover {
+  background-color: color-mix(in srgb, var(--gold) 55%, var(--ink));
+}
+.scroll-cap[data-way="up"] {
+  background-image: conic-gradient(from 135deg at 50% 0, var(--panel) 90deg, transparent 0);
+}
+.scroll-cap[data-way="down"] {
+  background-image: conic-gradient(from -45deg at 50% 100%, var(--panel) 90deg, transparent 0);
 }
 
 /* ---- Small shared pieces ------------------------------------------------------------ */
@@ -3815,7 +3951,6 @@ dialog.popup::backdrop {
   .home-latest-list {
     flex: 1 1 0;
     min-height: 0;
-    overflow-y: auto;
     contain: size;
   }
 }
@@ -4030,9 +4165,11 @@ dialog.popup::backdrop {
   flex-direction: column;
 }
 /* Each bill with where it stands this month on the right, coloured like the Log's list. */
-.bill-rows {
+.bill-rows-box {
   flex: 1;
   max-height: 24rem;
+}
+.bill-rows {
   padding: 0.5rem;
 }
 .bill-rows .menu-item small {

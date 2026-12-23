@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AccountViews, ViewLink, WhenView } from "@/components/account-view";
 import { CategoryPicker } from "@/components/category-picker";
 import { ParamPopup, PopupCancel, PopupLink } from "@/components/popup";
+import { Scroll } from "@/components/scroll";
 import { PlayOnMount } from "@/components/sound";
 import { SubmitButton } from "@/components/submit";
 import { CategoryIcon, Dialog, MonthPicker } from "@/components/ui";
@@ -142,7 +143,8 @@ export default async function BillsPage({
             </h1>
             <span />
           </header>
-          <div className="menu bill-rows scroll-list" data-menu>
+          <Scroll className="scroll-list bill-rows-box" label="Bills">
+<div className="menu bill-rows" data-menu>
             {live.map((b) => {
               const status = statuses.find((s) => s.bill.id === b.id);
               return (
@@ -156,6 +158,7 @@ export default async function BillsPage({
               );
             })}
           </div>
+</Scroll>
           <div className="bill-foot">
             <div className="menu submenu" data-menu>
               <PopupLink href={`/bills?m=${month}&new=1`}>+ New bill</PopupLink>
