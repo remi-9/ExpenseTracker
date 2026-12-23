@@ -4,6 +4,34 @@ Versions are `major.minor.patch`. A round of new features raises the minor numbe
 a fix raises the patch. The number lives in `package.json` and each release is
 tagged `vX.Y.Z`.
 
+## 1.5.0 (2026-12-23)
+
+- Poké Mart: the box beside the entry form is now This month in four lines,
+  ending in what is free after bills. Bills scroll in their own box with the
+  unpaid ones first, and Today is a box under the form.
+- Bill's PC: one list with where each bill stands this month, beside the
+  picked bill in an equal box.
+- Pokégear: a Show picker narrows it to one category, with its total, average
+  a month and entries over 6 months, this year or all time, a chart month by
+  month and the entries behind it. The Bag and Bill's PC link to it. The
+  whole-month view sits in even columns.
+- Trainer: the card earns a star for each of five milestones and changes
+  colour with them. A career strip shows the logging streak, best month,
+  expedition record and Pokédex. Badges lead with the four closest to being
+  earned and show one region at a time.
+- Home scene: the sky follows the hour, and it rains when a fifth of the pay
+  or less is left and storms once the month is overspent. The partner walks
+  about, reacts to an entry just saved and comes over for treats. Team
+  members stroll past. A wild Pokémon can be caught with a ball thrown from
+  Home, three times in ten, or battled as before.
+- Battle: six areas have weather. Gyms give up one of eight relics that last
+  the run. Beating the champion opens five conditions that add heat to later
+  runs. A daily expedition is one route a day with one try. Finished quests
+  send team upgrades along, and going over a budget shapes the ace trainers'
+  teams. Ten odd stops instead of four. The start screen shows the daily,
+  conditions, supplies, team and record.
+- Database change: run `supabase/migrations/0006_expedition_heat.sql`.
+
 ## 1.4.2 (2026-12-03)
 
 - Pay that comes twice a month: make one bill for each pay day in the same
